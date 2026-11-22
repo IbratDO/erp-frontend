@@ -645,6 +645,7 @@
     "empty": "No bank transfers are outstanding.",
     "filterScope": "Show",
     "scopeOpen": "Still expected",
+    "scopeClosed": "Closed",
     "scopeAll": "All",
     "filterSale": "Sale ID",
     "filterDocument": "Bank document no.",

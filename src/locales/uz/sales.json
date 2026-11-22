@@ -645,6 +645,7 @@
     "empty": "Kutilayotgan perechisleniye yo'q.",
     "filterScope": "Ko'rsatish",
     "scopeOpen": "Kutilmoqda",
+    "scopeClosed": "Yopilgan",
     "scopeAll": "Hammasi",
     "filterSale": "Sotuv ID",
     "filterDocument": "Bank hujjat raqami",

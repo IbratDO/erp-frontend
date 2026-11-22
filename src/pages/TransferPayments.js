@@ -413,6 +413,11 @@ const TransferPayments = () => {
               onChange={(e) => setScope(e.target.value)}
             >
               <option value="open">{t('transfers.scopeOpen')}</option>
+              {/* Yopilgan — the owner's request of 2026-11-22. Fully received and written off
+                  together: the shop has stopped waiting for the money either way, which is the
+                  question this filter asks. Between them these three cover every row, so
+                  nothing is reachable under "Barchasi" and under nothing else. */}
+              <option value="closed">{t('transfers.scopeClosed')}</option>
               <option value="all">{t('transfers.scopeAll')}</option>
             </select>
           </div>

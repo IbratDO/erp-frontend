@@ -645,6 +645,7 @@
     "empty": "Нет ожидаемых перечислений.",
     "filterScope": "Показать",
     "scopeOpen": "Ожидаются",
+    "scopeClosed": "Закрытые",
     "scopeAll": "Все",
     "filterSale": "Номер продажи",
     "filterDocument": "Номер банковского документа",

@@ -3012,6 +3012,7 @@ const Sales = () => {
                 <label>{t('completeFromOrder.sellingPrice')}</label>
                 <AmountInput
                   currency={completeFromOrderCurrency}
+                  wholeOnly={completeFromOrderCurrency === 'UZS'}
                   value={completeFromOrderData.selling_price ?? ''}
                   onChange={(e) => {
                     setCompleteFromOrderData({
@@ -3068,6 +3069,7 @@ const Sales = () => {
                         <label>{t('completeFromOrder.depositAmount')}</label>
                         <AmountInput
                           currency={completeFromOrderData.deposit_currency}
+                          wholeOnly={completeFromOrderData.deposit_currency === 'UZS'}
                           value={completeFromOrderData.deposit_amount ?? ''}
                           onChange={(e) => {
                             const depositAmount = parseFloat(e.target.value) || 0;
@@ -3320,6 +3322,7 @@ const Sales = () => {
                         <label>{t('completeFromOrder.depositAmount')}</label>
                         <AmountInput
                           currency={completeFromOrderGroupData.deposit_currency}
+                          wholeOnly={completeFromOrderGroupData.deposit_currency === 'UZS'}
                           value={completeFromOrderGroupData.deposit_amount ?? ''}
                           onChange={(e) => setCompleteFromOrderGroupData((prev) => ({
                             ...prev, deposit_amount: e.target.value,
@@ -3388,6 +3391,7 @@ const Sales = () => {
                         <AmountInput
                           className="batch-sale-lines__control"
                           currency={line.sale_currency}
+                          wholeOnly={line.sale_currency === 'UZS'}
                           value={line.selling_price ?? ''}
                           onChange={(e) => updateCompleteFromOrderGroupLine(line.saleId, 'selling_price', e.target.value)}
                         />
@@ -3934,6 +3938,7 @@ const Sales = () => {
                             <AmountInput
                               className="batch-sale-lines__control"
                               currency={batchDefaults.sale_currency}
+                              wholeOnly={batchDefaults.sale_currency === 'UZS'}
                               value={line.selling_price ?? ''}
                               onChange={(e) => updateBatchLine(line.key, 'selling_price', e.target.value)}
                               title={t('batch.sellingPrice')}
@@ -3945,6 +3950,7 @@ const Sales = () => {
                             <AmountInput
                               className="batch-sale-lines__control"
                               currency={batchDefaults.sale_currency}
+                              wholeOnly={batchDefaults.sale_currency === 'UZS'}
                               value={line.discount_price ?? ''}
                               onChange={(e) => updateBatchLine(line.key, 'discount_price', e.target.value)}
                               title={t('batch.discountPrice')}

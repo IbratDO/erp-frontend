@@ -615,6 +615,7 @@ export default function Pos() {
                         className="pos__line-price pos__line-price--unit"
                         wide={false}
                         currency={saleCurrency}
+                        wholeOnly={saleCurrency === 'UZS'}
                         value={line.selling_price}
                         onChange={(e) => repriceLine(line.key, 'selling_price', e.target.value)}
                         aria-label={tr('pos.colPrice', { currency: unitName })}
@@ -627,6 +628,7 @@ export default function Pos() {
                         className="pos__line-price pos__line-price--off"
                         wide={false}
                         currency={saleCurrency}
+                        wholeOnly={saleCurrency === 'UZS'}
                         placeholder="0"
                         value={line.discount_price || ''}
                         onChange={(e) => repriceLine(line.key, 'discount_price', e.target.value)}
