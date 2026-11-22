@@ -217,8 +217,10 @@ function summaryMarkup(receipt, labels) {
  * which is the one thing a receipt must not do. So a split sale can show two currencies, and that
  * is correct rather than untidy.
  *
- * The server sends `cash` / `click` / `payme` / `card` -- one line per gateway, because the
- * provider's name is what the customer reads, and `card` only for money no gateway accounts for.
+ * The server sends `cash` / `transfer` / `click` / `payme` / `card` -- one line per gateway,
+ * because the provider's name is what the customer reads, and `card` only for money no gateway
+ * accounts for. `transfer` is som the bank has actually sent; som it has *not* sent yet is not a
+ * payment and prints in its own block below, never here.
  * The word itself comes from `labels`, so this module holds no language of its own and the chek
  * prints in whatever the shop's interface is set to. A method it does not recognise falls back to
  * the code itself rather than printing an empty line -- an unlabelled amount is still information,
@@ -262,6 +264,31 @@ function creditMarkup(receipt, labels) {
 }
 
 /**
+ * Som the bank still owes on this purchase.
+ *
+ * Its own block, outside "paid with", for the one reason that matters on a printed receipt: this
+ * money has not arrived. A perechisleniye settled "Keyin to'lanadi" is a claim on the bank, and
+ * folding it in with the notes the customer handed over would put a figure under "To'lov usuli"
+ * that nobody has paid. Shaped like the nasiya block beside it because it is the same kind of
+ * thing -- money owed, stated plainly, after the total.
+ *
+ * **Always som.** A transfer claim is denominated in som whatever the goods were priced in, so no
+ * currency travels with the figure; the server's `transfer_still_expected` is where that
+ * assumption is written down.
+ */
+function transferExpectedMarkup(receipt, labels) {
+  const expected = Number(receipt.transfer_expected) || 0;
+  if (expected <= 0) return '';
+  return `
+    <div class="receipt__credit">
+      <div>${esc(labels.transferExpectedTitle)}</div>
+      <div class="receipt__credit-amount">${esc(formatReceiptMoney(expected, 'UZS'))}</div>
+      ${labels.transferExpectedHint
+        ? `<div>${esc(labels.transferExpectedHint)}</div>` : ''}
+    </div>`;
+}
+
+/**
  * The whole chek, as a printable document.
  *
  * `labels` carries every piece of wording, so this module holds no language of its own and the
@@ -287,6 +314,7 @@ export function buildReceiptHtml(receipt, labels) {
       ${summaryMarkup(receipt, labels)}
       ${paymentsMarkup(receipt, labels)}
       ${creditMarkup(receipt, labels)}
+      ${transferExpectedMarkup(receipt, labels)}
       <div class="receipt__foot">
         ${barcode}
         <div class="receipt__human">${esc(receipt.code || '')}</div>

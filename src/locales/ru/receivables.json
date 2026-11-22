@@ -95,7 +95,8 @@
     "footerDeposits": "Предоплаты клиентов (под заказ, ещё не продано)",
     "payDispatchFee": "Оплатить работу курьера",
     "cancelDispatchFee": "Отменить оплату курьеру",
-    "reimburseCourierChange": "Возместить"
+    "reimburseCourierChange": "Возместить",
+    "settleStockPurchase": "Оплатить"
   },
   "saleTypes": {
     "bought_from_shop": "В магазине",
@@ -116,7 +117,10 @@
     "package": "Упаковка",
     "otherExpense": "Прочий расход",
     "returnRefund": "Возврат клиенту",
-    "courierChange": "Сдача курьера"
+    "courierChange": "Сдача курьера",
+    "stock": "Закупка склада",
+    "fixedAsset": "Основное средство",
+    "gatewayRefund": "Возврат онлайн-платежа"
   },
   "payableRefs": {
     "order": "Заказ №{{id}}",
@@ -124,7 +128,11 @@
     "packageHistory": "История №{{id}}",
     "finance": "Финансы №{{id}}",
     "returnRefund": "Возврат №{{id}} (Продажа №{{sale}})",
-    "courierChange": "Продажа №{{sale}}"
+    "courierChange": "Продажа №{{sale}}",
+    "stock": "Склад #{{id}}",
+    "stockLine": "{{product}} x{{quantity}}",
+    "fixedAsset": "Средство #{{id}}",
+    "gateway": "Платёж #{{id}}"
   },
   "payableContext": {
     "customerDeposit": "Предоплата под заказ — закрывается при продаже по этому заказу",
@@ -134,7 +142,8 @@
     "packagePurchase": "Закупка упаковки",
     "returnRefund": "Возврат денег клиенту за возвращённый товар",
     "courierChange": "Сдача, выданная курьером на месте",
-    "courierChangeNamed": "{{name}} — сдача, выданная на месте"
+    "courierChangeNamed": "{{name}} — сдача, выданная на месте",
+    "stockPurchase": "Закуп на склад: {{product}} x{{quantity}}"
   },
   "notifications": {
     "amountRequired": "Введите полученную сумму (больше нуля).",
@@ -156,5 +165,10 @@
     "confirmSettleCustomer": "Погасить все долги клиента {{customer}} ({{count}} шт.) полностью? Итого: {{amount}}.",
     "settleCustomerDone": "{{customer}}: погашено долгов — {{done}}.",
     "settleCustomerPartial": "Погашено {{done}} из {{total}}. Ошибок: {{errors}}"
+  },
+  "stockDebt": {
+    "title": "Оплата за закуп на склад",
+    "hint": "Оплата поставщику за {{product}}. С какого счёта списать?",
+    "confirm": "Оплатить"
   }
 }

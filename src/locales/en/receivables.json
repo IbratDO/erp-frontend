@@ -95,7 +95,8 @@
     "footerDeposits": "Customer deposits (on-demand, not sold yet)",
     "payDispatchFee": "Pay courier fee",
     "cancelDispatchFee": "Cancel courier fee",
-    "reimburseCourierChange": "Reimburse"
+    "reimburseCourierChange": "Reimburse",
+    "settleStockPurchase": "Pay"
   },
   "saleTypes": {
     "bought_from_shop": "Shop",
@@ -116,7 +117,10 @@
     "package": "Package",
     "otherExpense": "Other expense",
     "returnRefund": "Customer refund",
-    "courierChange": "Courier change"
+    "courierChange": "Courier change",
+    "stock": "Stock purchase",
+    "fixedAsset": "Fixed asset",
+    "gatewayRefund": "Gateway refund"
   },
   "payableRefs": {
     "order": "Order #{{id}}",
@@ -124,7 +128,11 @@
     "packageHistory": "History #{{id}}",
     "finance": "Finance #{{id}}",
     "returnRefund": "Return #{{id}} (Sale #{{sale}})",
-    "courierChange": "Sale #{{sale}}"
+    "courierChange": "Sale #{{sale}}",
+    "stock": "Stock #{{id}}",
+    "stockLine": "{{product}} x{{quantity}}",
+    "fixedAsset": "Asset #{{id}}",
+    "gateway": "Payment #{{id}}"
   },
   "payableContext": {
     "customerDeposit": "On-demand prepayment — cleared when you sell from this order",
@@ -134,7 +142,8 @@
     "packagePurchase": "Package purchase",
     "returnRefund": "Refund owed to the customer for a returned item",
     "courierChange": "Change the courier gave at the door",
-    "courierChangeNamed": "{{name}} — change given at the door"
+    "courierChangeNamed": "{{name}} — change given at the door",
+    "stockPurchase": "Stock purchase: {{product}} x{{quantity}}"
   },
   "notifications": {
     "amountRequired": "Enter the amount collected (greater than zero).",
@@ -156,5 +165,10 @@
     "confirmSettleCustomer": "Settle all {{count}} of {{customer}}'s debts in full? Total: {{amount}}.",
     "settleCustomerDone": "{{customer}}: {{done}} debts settled.",
     "settleCustomerPartial": "{{done}} of {{total}} settled. Errors: {{errors}}"
+  },
+  "stockDebt": {
+    "title": "Pay for a stock purchase",
+    "hint": "Paying the supplier for {{product}}. Which account should the money come from?",
+    "confirm": "Pay"
   }
 }

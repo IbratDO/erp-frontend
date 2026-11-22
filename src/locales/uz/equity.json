@@ -23,7 +23,12 @@
     "account": "Hisob",
     "accountHint": "Pul aynan qaysi hisobga tushdi yoki qaysi hisobdan chiqdi.",
     "amount": "Summa",
-    "notes": "Izoh"
+    "notes": "Izoh",
+    "arrivalLabel": "Pul holati",
+    "arrivalReceived": "Pul tushgan — pul allaqachon hisobda",
+    "arrivalExpected": "Keyin to'lanadi — pul kutilmoqda",
+    "arrivalReceivedHint": "Pul darhol tanlangan hisobga kiritiladi.",
+    "arrivalExpectedHint": "Hozir hech qanday pul ko'chmaydi. Kapital hisoblanadi, va'da esa aktiv sifatida turadi — pul kelganda \"Pul tushgani\"ni belgilaysiz."
   },
   "table": {
     "id": "ID",
@@ -34,7 +39,11 @@
     "date": "Sana",
     "notes": "Izoh",
     "by": "Kim",
-    "noRows": "Kapital tranzaksiyalari hali yo‘q"
+    "noRows": "Kapital tranzaksiyalari hali yo‘q",
+    "arrival": "Pul holati",
+    "arrivalIn": "Tushgan",
+    "arrivalWaiting": "Kutilmoqda",
+    "arrivalConfirm": "Pul tushgani"
   },
   "types": {
     "contribution": "Hissa",
@@ -52,5 +61,10 @@
   },
   "history": {
     "title": "Tranzaksiyalar tarixi"
+  },
+  "receive": {
+    "title": "Kapital tushganini qayd etish",
+    "body": "{{owner}} tomonidan va'da qilingan {{amount}} {{currency}}. Pul aynan qaysi hisobga tushdi?",
+    "confirm": "Tasdiqlash"
   }
 }

@@ -1,30 +1,22 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import BusyForm, { SubmitButton } from './BusyForm';
 import Modal from './Modal';
 import usePermissions from '../hooks/usePermissions';
 import AmountInput from './AmountInput';
 import ClickChargeModal from './ClickChargeModal';
 import './GatewayUI.css';
-import gatewayApi from '../utils/gatewayPayApi';
 import {
-  cashShare,
   formatGrouped,
-  LIVE_METHODS,
-  methodsSettled,
-  overAllocated,
-  parseGrouped,
-  ROW_METHODS,
   toAmount as methodAmount,
 } from '../utils/paymentMethods';
 import {
-  completionBlock,
-  failureText,
-  isPending,
-  totalUsable,
   withGatewayRefs,
   withGatewayRefsOnEveryLine,
 } from '../utils/gatewayPayHelpers';
+import useGatewayMethods from '../hooks/useGatewayMethods';
+import PaymentMethodRow from './PaymentMethodRow';
 import SaleChangeFields from './SaleChangeFields';
+import TransferClassificationFields from './TransferClassificationFields';
 import api from '../utils/api';
 import { formatDisplayAmount } from '../utils/currencyFormat';
 import useAppTranslation from '../hooks/useAppTranslation';
@@ -45,6 +37,7 @@ import {
   applyGiveawayToggle,
   shortfallOptionsVisible,
   transferInSaleCurrency,
+  transferAvailableFor,
 } from '../utils/saleCompletePayHelpers';
 
 /**
@@ -57,11 +50,8 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   // Masked for everybody when the shop has Nasiya savdo switched off, so the same check answers
   // both "may this person lend?" and "does this shop lend at all?". See `feature_flags` on the server.
   const canMarkCredit = hasPermission('sales.mark_credit');
-  // **"Pul tushgan" only.** Recording a transfer as expected needs no extra code: it opens a
-  // receivable, which is visible and chaseable, and no money has moved. Declaring that the money
-  // is already in the bank is the one place in the system where money enters the books on a
-  // cashier's word — no provider receipt, no counted drawer — so it is its own right.
-  const canConfirmTransfer = hasPermission('transfer.confirm_at_sale');
+  // `transfer.confirm_at_sale` is checked inside `TransferClassificationFields`, not here, so
+  // that no form offering the transfer box can forget it.
   const groupSales = sale?.groupSales?.length ? sale.groupSales : null;
   const [paymentFormData, setPaymentFormData] = useState(() => emptyPaymentFormState());
   const [exchangeRate, setExchangeRate] = useState(null);
@@ -71,51 +61,6 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   // path: the till creates its sale rows before this window opens, so a crash kills the browser and
   // not the sale. Reopening it has to show what has already been paid, or the cashier charges the
   // customer a second time for money sitting right there.
-  const [gatewayPayments, setGatewayPayments] = useState([]);
-  const [clickOpen, setClickOpen] = useState(false);
-  // Which provider the scan window is charging. The gesture is the same for both, so one
-  // window serves both rather than a second copy that drifts.
-  const [scanProvider, setScanProvider] = useState('click');
-  const [clickBusy, setClickBusy] = useState(false);
-  const [clickError, setClickError] = useState('');
-  const [lastClickPayment, setLastClickPayment] = useState(null);
-  // What the cashier intends to put on each method. Cash is absent on purpose -- it is the
-  // remainder of the soum, computed rather than typed.
-  const [methodAmounts, setMethodAmounts] = useState({});
-  // A person saying they have the notes in hand. Nothing is written when it is pressed; the sale
-  // still records money in one moment, when it is completed.
-  const [cashConfirmed, setCashConfirmed] = useState(false);
-  // Counted separately from the soum, because that is how notes are counted in a drawer.
-  const [usdCashConfirmed, setUsdCashConfirmed] = useState(false);
-
-  const loadGatewayPayments = useCallback(async () => {
-    // Guarded rather than conditioned on by the caller: these hooks sit above the component's
-    // `if (!sale) return null`, because hooks must run in the same order on every render.
-    if (!sale) return;
-    try {
-      const { data } = await gatewayApi.forSale(api, {
-        saleId: sale.id,
-        saleGroupId: groupSales?.length ? sale.sale_group : null,
-      });
-      setGatewayPayments(data?.results || []);
-    } catch {
-      // A role without the permission, or Click switched off. Not an error worth showing: the
-      // button simply will not appear, and a cash sale is unaffected.
-      setGatewayPayments([]);
-    }
-  }, [sale, groupSales?.length]);
-
-  useEffect(() => {
-    loadGatewayPayments();
-  }, [loadGatewayPayments]);
-
-  // A tick given for one figure means nothing once that figure changes, so editing the dollars
-  // clears the dollar tick. The soum side does the same in `setMethodAmount`.
-  //
-  // Up here with the other hooks, not beside the handler it belongs to: this component returns
-  // early in places, and a hook below one of those returns runs on some renders and not others.
-  useEffect(() => { setUsdCashConfirmed(false); }, [paymentFormData.usd]);
-
 
   useEffect(() => {
     if (!sale) {
@@ -147,11 +92,58 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
     };
   }, [sale, t]);
 
-  if (!sale) return null;
-
+  // **Everything from here to the hook runs above the early return**, because hooks must be
+  // called in the same order on every render and `useGatewayMethods` needs these figures.
+  // `computePaymentShortfallMeta` answers for a missing sale, which is what makes that safe.
   const cbuRate = exchangeRate?.rate ?? null;
   const shortfallMeta = computePaymentDifferenceMeta(sale, paymentFormData, cbuRate);
-  const sc = paymentFormData.sale_currency || sale.sale_currency || 'USD';
+  const sc = paymentFormData.sale_currency || sale?.sale_currency || 'USD';
+  // The soum the sale is taking, which is what the method row divides up. Read from the form's
+  // own box rather than recomputed, so the two can never disagree about the total.
+  const uzsPosted = methodAmount(paymentFormData.uzs);
+  // Dollars take no part in the soum split: they are only ever cash, so this column mirrors the
+  // box above rather than dividing anything.
+  const usdPosted = methodAmount(paymentFormData.usd);
+  // The transfer, valued once and read by everything below. Som on a som sale; on a dollar sale
+  // the som still matters here, because the method row is the **som** arithmetic.
+  const transferPart = transferInSaleCurrency(paymentFormData, sc, cbuRate);
+  // **What the method row divides: the som total, less the part going to the bank.** The box
+  // above keeps the sale's full figure -- a cashier entering a transfer must not watch the
+  // amount due appear to change -- so the transfer's share is taken off here instead, and
+  // `Naqd (so'm)` falls out as the remainder exactly as it does for Click Pass and Payme.
+  //
+  // Why the som box above falls while the sale's total does not: nothing types into this. A
+  // transfer says how the total is *divided*, not what it is. This used to be done by lowering
+  // the typed box instead, and the owner's report of it is the plainest statement of why that
+  // was wrong: "due amount is changing if I enter the Bank o'tkazmasi field -- it should not
+  // change unless I change it manually, it should be split only." The matching subtraction on
+  // the way to the server happens once, in `buildCompleteSaleRequest`, which is what lets the
+  // screen show the sale's full figure while the books record only what reached the drawer.
+  const uzsForSplit = Math.max(0, uzsPosted - transferPart.som);
+
+  // What to suggest charging, in soum. The sale is usually priced in dollars, so this goes through
+  // the rate the form already holds rather than forming a second opinion about it.
+  const clickDueUzs = (() => {
+    const due = shortfallMeta?.due;
+    if (due == null || Number.isNaN(due)) return 0;
+    if (shortfallMeta.sc === 'UZS') return Math.round(due);
+    const rate = parseFloat(exchangeRate?.rate);
+    return Number.isFinite(rate) && rate > 0 ? Math.round(due * rate) : 0;
+  })();
+
+  // The method row's whole state, shared with Buyurtmadan sotuvni yakunlash.
+  const gw = useGatewayMethods({
+    sale,
+    saleGroupId: groupSales?.length ? sale?.sale_group : null,
+    uzsForSplit,
+    usdPosted,
+    dueUzs: clickDueUzs,
+    t,
+    showNotification,
+  });
+
+  if (!sale) return null;
+
   const listUnit = paymentFormData.list_unit_price ?? (parseFloat(sale.selling_price) || 0);
   const discountAmountPerUnit = paymentFormData.discount_amount_per_unit ?? (parseFloat(sale.discount_price) || 0);
   const finalUnit = paymentFormData.final_unit_price ?? Math.max(0, listUnit - discountAmountPerUnit);
@@ -215,23 +207,19 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   // The server re-checks every one of these, line by line: every line of a group completes
   // through the same `update_status` endpoint a single sale does, so there is no group path for
   // a check to be missing from. The box is a courtesy, not a control.
-  const saleIsSoum = (sale?.sale_currency || '').toUpperCase() === 'UZS';
-  const groupIsOneCurrency =
-    !groupSales
-    || new Set(
-      groupSales.map((line) => (line?.sale_currency || '').toUpperCase()),
-    ).size === 1;
-  const hasCustomer = !!(sale?.customer_detail?.id || sale?.customer);
   // **Offered on every som sale with a customer, whether anything is owing or not.**
   //
   // It used to carry `shortfallMeta.short > changeTol` as well, copied from the nasiya checkbox
   // beside it, and that made it invisible in the one situation a cashier reaches it from: the
   // amount due already filled into the som box. You cannot choose how a sale is paid from a form
   // that only offers the choice once you have under-paid. Ticking it and typing an amount now
-  // *creates* the shortfall, by lowering the som box -- see `setTransferAmount`.
-  const transferAvailable =
-    hasCustomer && groupIsOneCurrency && (saleIsSoum || !!cbuRate);
-  const onTransfer = !!paymentFormData.apply_transfer;
+  // *creates* the shortfall, by lowering the som box -- see `uzsForSplit`.
+  //
+  // The rule itself lives in `transferAvailableFor`, because Buyurtmadan sotuvni yakunlash asks
+  // the same question of the same sale and the two must not be able to disagree.
+  const transferAvailable = transferAvailableFor({
+    sale, lines: groupSales, cbuRate,
+  });
   // Bepul is offered only when the sale really is free: nothing typed in either currency, and
   // something actually owing. Part-paid is a discount on a real sale, and the server refuses
   // the flag in that case anyway — so showing the box there would only invite a rejection.
@@ -430,18 +418,9 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
       // Every part of the soum has to have been collected, each by its own kind of evidence: the
       // drawer by a person who looked in it, Click by Click. A sale completed short credits the
       // till with money the shop does not have, and every report downstream believes it.
-      if (!methodState.ready) {
-        showNotification(
-          methodState.missing.includes('over')
-            ? t('gateway.overAllocated')
-            : t('gateway.errNotCollected'),
-          'error',
-        );
-        return;
-      }
-      const gatewayBlock = completionBlock(gatewayPayments);
-      if (gatewayBlock.blocked) {
-        showNotification(t('gateway.errUnresolved', { count: gatewayBlock.count }), 'error');
+      const blocked = gw.blockingMessage();
+      if (blocked) {
+        showNotification(blocked, 'error');
         return;
       }
 
@@ -449,12 +428,12 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
       // to the card leg itself, from charges it made and recorded; a `uzs_card` figure sent from
       // here would be folded straight back into cash by its sanitiser.
       const requestData = withGatewayRefs(
-        buildCompleteSaleRequest(effForm, effMeta, exchangeRate), gatewayPayments,
+        buildCompleteSaleRequest(effForm, effMeta, exchangeRate), gw.gatewayPayments,
       );
       if (groupSales?.length) {
         const requests = withGatewayRefsOnEveryLine(
           buildGroupCompleteRequests(groupSales, effForm, effMeta, exchangeRate),
-          gatewayPayments,
+          gw.gatewayPayments,
         );
         for (const req of requests) {
           await api.post(`/sales/${req.id}/update_status/`, req.data);
@@ -472,165 +451,9 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
     }
   };
 
-  const handleClickCharge = async ({ otpData, amountUzs, idempotencyKey }) => {
-    setClickError('');
-    setClickBusy(true);
-    try {
-      const { data } = await gatewayApi.charge(api, {
-        otpData,
-        amountUzs,
-        idempotencyKey,
-        provider: scanProvider,
-        saleId: sale.id,
-        saleGroupId: groupSales?.length ? sale.sale_group : null,
-      });
-      setLastClickPayment(data);
-      await loadGatewayPayments();
-      if (data?.consumable) {
-        // Paid. The window closes and the cashier carries on with any cash -- but **only now that
-        // the payment window behind it states the amount in green**. Closing on its own was the
-        // whole of the feedback during the first live payment, and it read as nothing happening.
-        setClickOpen(false);
-        showNotification(
-          t('gateway.taken', {
-            amount: Number(data.amount_uzs).toLocaleString(
-              undefined, { maximumFractionDigits: 0 },
-            ),
-          }),
-          'success',
-        );
-      }
-    } catch (err) {
-      setClickError(
-        err.response?.data?.error
-        || err.response?.data?.otp_data?.[0]
-        || err.response?.data?.amount_uzs?.[0]
-        || err.response?.data?.detail
-        || t('gateway.errCharge'),
-      );
-    } finally {
-      setClickBusy(false);
-    }
-  };
-
-  const handleClickCheck = async (ref) => {
-    setClickError('');
-    setClickBusy(true);
-    try {
-      const { data } = await gatewayApi.refresh(api, ref);
-      setLastClickPayment(data);
-      await loadGatewayPayments();
-    } catch (err) {
-      setClickError(err.response?.data?.error || t('gateway.errCheck', { provider: providerName }));
-    } finally {
-      setClickBusy(false);
-    }
-  };
-
   const handleCancel = () => {
     setPaymentFormData(emptyPaymentFormState());
     onClose?.();
-  };
-
-  // The soum the sale is taking, which is what the method row divides up. Read from the form's
-  // own box rather than recomputed, so the two can never disagree about the total.
-  const uzsPosted = methodAmount(paymentFormData.uzs);
-  // Dollars take no part in the soum split: they are only ever cash, so this column mirrors the
-  // box above rather than dividing anything.
-  const usdPosted = methodAmount(paymentFormData.usd);
-  // The transfer, valued once and read by everything below. Som on a som sale; on a dollar sale
-  // the som still matters here, because the method row is the **som** arithmetic.
-  const transferPart = transferInSaleCurrency(paymentFormData, sc, cbuRate);
-  // **What the method row divides: the som total, less the part going to the bank.** The box
-  // above keeps the sale's full figure -- a cashier entering a transfer must not watch the
-  // amount due appear to change -- so the transfer's share is taken off here instead, and
-  // `Naqd (so'm)` falls out as the remainder exactly as it does for Click Pass and Payme.
-  const uzsForSplit = Math.max(0, uzsPosted - transferPart.som);
-  const cashDue = cashShare(uzsForSplit, methodAmounts);
-  const clickTakenUzs = totalUsable(gatewayPayments);
-  const methodState = methodsSettled({
-    uzsPosted: uzsForSplit, amounts: methodAmounts, cashConfirmed, clickTakenUzs,
-    usdPosted, usdCashConfirmed,
-  });
-
-  /**
-   * Typing a transfer amount leaves every money box exactly as the cashier left it.
-   *
-   * **The total is not a number this form may move.** The som box is prefilled with what the sale
-   * is for, so that is the figure the cashier is reading; a transfer says how that total is
-   * *divided*, not what it is. It used to lower the box by the transfer amount, and the owner's
-   * report of it is the plainest statement of why that was wrong: "due amount is changing if I
-   * enter the Bank o'tkazmasi field -- it should not change unless I change it manually, it
-   * should be split only."
-   *
-   * `Naqd (so'm)` still falls by the same amount, because it is the remainder of `uzsForSplit`
-   * and nothing types into it -- the same cross-filtering Click Pass and Payme already had. So
-   * the split moves and the total does not, which is the whole of the fix.
-   *
-   * The money the shop actually receives is the total less this transfer, and that subtraction
-   * now happens once, in `buildCompleteSaleRequest`, on the way to the server. Keeping it there
-   * rather than in the boxes is what lets the screen show the sale's full figure while the books
-   * still record only what reached the drawer.
-   */
-  const setTransferAmount = (value) => {
-    setPaymentFormData({ ...paymentFormData, transfer_amount: value });
-  };
-
-  const setMethodAmount = (method, value) => {
-    // Stored as a plain number string; `formatGrouped` decides how it is displayed. Keeping those
-    // apart is what lets the box show "400 000" without the amount that reaches Click changing.
-    setMethodAmounts((prev) => ({ ...prev, [method]: parseGrouped(value) }));
-    // Any change to the split means the drawer figure has changed, so a tick given for the old
-    // figure no longer means anything. Making the cashier look again is the point.
-    setCashConfirmed(false);
-  };
-
-  // What to suggest charging, in soum. The sale is usually priced in dollars, so this goes through
-  // the rate the form already holds rather than forming a second opinion about it.
-  const clickDueUzs = (() => {
-    const due = shortfallMeta?.due;
-    if (due == null || Number.isNaN(due)) return 0;
-    if (shortfallMeta.sc === 'UZS') return Math.round(due);
-    const rate = parseFloat(exchangeRate?.rate);
-    return Number.isFinite(rate) && rate > 0 ? Math.round(due * rate) : 0;
-  })();
-
-  // Named for the provider being charged, so a Payme window does not say Click. The scan
-  // instructions and the waiting state are identical for both, because the gesture is.
-  const providerName = t(`gateway.method_${scanProvider}`);
-  const clickLabels = {
-    title: t('gateway.titleFor', { provider: providerName }),
-    intro: t('gateway.introFor', { provider: providerName }),
-    close: t('actions.close', { ns: 'common' }),
-    amount: t('gateway.amount'),
-    amountHint: t('gateway.amountHint'),
-    scan: t('gateway.scan'),
-    scanHint: t('gateway.scanHintFor', { provider: providerName }),
-    waitingForScan: t('gateway.waitingForScan'),
-    typeByHand: t('gateway.typeByHand'),
-    chargeButton: t('gateway.chargeButton'),
-    charging: t('gateway.charging'),
-    check: t('gateway.check', { provider: providerName }),
-    checking: t('gateway.checking'),
-    tryAgain: t('gateway.tryAgain'),
-    alreadyTaken: t('gateway.alreadyTaken'),
-    soum: t('currency.uzs', { ns: 'common' }),
-    unresolvedTitle: t('gateway.unresolvedTitle'),
-    unresolvedBody: t('gateway.unresolvedBody', { provider: providerName }),
-    declinedTitle: t('gateway.declinedTitle'),
-    declinedBody: t('gateway.declinedBody', { provider: providerName }),
-    // Resolved here rather than inside the dialog so the precedence between our wording and the
-    // provider's lives in one tested helper instead of in a component.
-    ...(() => {
-      const { text, note } = failureText(lastClickPayment, t);
-      return { failureText: text, failureNote: note };
-    })(),
-    statePaid: t('gateway.statePaid'),
-    stateFailed: t('gateway.stateFailed'),
-    statePending: t('gateway.statePending'),
-    stateOwed: t('gateway.stateOwed'),
-    stateReversed: t('gateway.stateReversed'),
-    stateUnknown: t('gateway.stateUnknown'),
   };
 
   // The caller only renders this component when there is a sale to settle, so it is open
@@ -966,121 +789,13 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
             takes the goods and the bank pays later.
           */}
           {transferAvailable && (
-            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={onTransfer}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    // Nothing to give back: the money boxes were never touched, so unticking
-                    // only drops the transfer and `Naqd (so'm)` returns to the full som by
-                    // itself. This used to restore a `uzs` the tick had overwritten, which is
-                    // the behaviour that made the amount due look as though it moved.
-                    setPaymentFormData({
-                      ...paymentFormData,
-                      apply_transfer: checked,
-                      transfer_amount: checked ? paymentFormData.transfer_amount : '',
-                      // Clearing the confirmation with the box is what stops a cashier ticking
-                      // "Pul tushgan", changing their mind, and leaving the flag behind on a
-                      // transfer nobody has confirmed.
-                      transfer_received: false,
-                    });
-                  }}
-                />
-                <span>{t('completePay.transferOption')}</span>
-              </label>
-              {onTransfer && (
-                <div style={{ marginTop: 10, display: 'grid', gap: 10 }}>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: 4 }}>
-                      {t('completePay.transferAmountLabel')}
-                    </label>
-                    <AmountInput
-                      // Always som: there is one bank account and it takes one currency.
-                      wholeOnly
-                      currency="UZS"
-                      value={paymentFormData.transfer_amount ?? ''}
-                      onChange={(e) => setTransferAmount(e.target.value)}
-                      required
-                    />
-                    <small style={{ color: '#666' }}>
-                      {t('completePay.transferAmountHint')}
-                    </small>
-                    {/* A dollar-priced sale is settled with a som figure, so the one number the
-                        cashier cannot check in their head is what that som is worth against the
-                        price in front of them. Shown, not made editable: the som is what the
-                        customer wires and the dollars are only its reading today. */}
-                    {!saleIsSoum && shortfallMeta.transferAmount > 0 && (
-                      <small style={{ color: '#666', display: 'block' }}>
-                        {t('completePay.transferInSaleCurrency', {
-                          amount: formatDisplayAmount(shortfallMeta.transferAmount, sc),
-                        })}
-                      </small>
-                    )}
-                    {shortfallMeta.transferNeedsRate && (
-                      <small style={{ color: '#b45309', display: 'block' }}>
-                        {t('completePay.transferNeedsRate')}
-                      </small>
-                    )}
-                  </div>
-
-                  {/*
-                    Two answers to one question: is the money coming, or is it already here.
-                    Radios rather than two buttons, because they are mutually exclusive and the
-                    cashier has to be able to see which one is currently selected — a pair of
-                    buttons shows neither state until one is pressed.
-                  */}
-                  <div style={{ display: 'grid', gap: 6 }}>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                      <input
-                        type="radio"
-                        name="transfer_timing"
-                        checked={!paymentFormData.transfer_received}
-                        onChange={() =>
-                          setPaymentFormData({ ...paymentFormData, transfer_received: false })
-                        }
-                      />
-                      <span>{t('completePay.transferExpected')}</span>
-                    </label>
-                    <label
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: 8,
-                        cursor: canConfirmTransfer ? 'pointer' : 'not-allowed',
-                        opacity: canConfirmTransfer ? 1 : 0.55,
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="transfer_timing"
-                        checked={!!paymentFormData.transfer_received}
-                        disabled={!canConfirmTransfer}
-                        onChange={() =>
-                          setPaymentFormData({ ...paymentFormData, transfer_received: true })
-                        }
-                      />
-                      <span>{t('completePay.transferReceived')}</span>
-                    </label>
-                    {!canConfirmTransfer && (
-                      <small style={{ color: '#b45309' }}>
-                        {t('completePay.transferReceivedNotPermitted')}
-                      </small>
-                    )}
-                  </div>
-
-                  {paymentFormData.transfer_received && canConfirmTransfer && (
-                    <p style={{ margin: 0, fontSize: '0.85em', color: '#b45309', lineHeight: 1.45 }}>
-                      {t('completePay.transferReceivedHint')}
-                    </p>
-                  )}
-                  {shortfallMeta.transferNotWholeSom && (
-                    <small style={{ color: '#b91c1c' }}>
-                      {t('completePay.transferWholeSomOnly')}
-                    </small>
-                  )}
-                </div>
-              )}
-            </div>
+            <TransferClassificationFields
+              form={paymentFormData}
+              setForm={setPaymentFormData}
+              meta={shortfallMeta}
+              t={t}
+              saleCurrency={sc}
+            />
           )}
 
           {paymentFormData.dispatch_payment_needed && (
@@ -1147,108 +862,7 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
             So what the cashier typed into the Click box counts for nothing on its own -- only
             Click's own answer settles that part.
           */}
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label>{t('gateway.methods')}</label>
-            <div className="pay-methods">
-              {ROW_METHODS.map((method) => {
-                // From the shared list, not restated here. Restating it is why adding Payme to
-                // `LIVE_METHODS` left the column greyed: the constant and the till disagreed, and
-                // only the till was visible.
-                const live = LIVE_METHODS.includes(method);
-                const isCash = method === 'cash';
-                const isUsd = method === 'cash_usd';
-                // Both cash columns are shown rather than asked for: soum is the remainder of the
-                // split, and dollars are only ever taken in cash so there is nothing to divide.
-                const shown = isCash
-                  ? formatGrouped(cashDue)
-                  : (isUsd ? formatGrouped(usdPosted, 2) : formatGrouped(methodAmounts[method]));
-                const takenHere = isCash
-                  ? cashConfirmed
-                  : (isUsd ? usdCashConfirmed : clickTakenUzs > 0);
-                return (
-                  <div className="pay-method" key={method}>
-                    <span className="pay-method__name">
-                      {t(`gateway.method_${method}`)}
-                      {live ? '' : ` · ${t('gateway.comingSoon')}`}
-                    </span>
-                    {/* Text, not `type="number"`: a number input refuses to hold "400 000" and
-                        hands back an empty value, so the figure on screen and the figure that
-                        would be charged stop being the same thing. `inputMode` still brings up a
-                        numeric keypad on a phone. */}
-                    <input
-                      className="pay-method__amount"
-                      type="text"
-                      inputMode="numeric"
-                      value={shown}
-                      // Both cash columns are readings rather than fields -- see above.
-                      readOnly={isCash || isUsd}
-                      disabled={!live}
-                      onChange={(e) => setMethodAmount(method, e.target.value)}
-                      aria-label={t(`gateway.method_${method}`)}
-                    />
-                    {isCash || isUsd ? (
-                      <button
-                        type="button"
-                        className="btn-primary btn-dialog pay-method__button"
-                        disabled={isUsd
-                          ? (usdPosted <= 0 || usdCashConfirmed)
-                          : (cashDue <= 0 || cashConfirmed)}
-                        onClick={() => (isUsd ? setUsdCashConfirmed(true) : setCashConfirmed(true))}
-                      >
-                        {t('gateway.markPaid')}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-edit btn-dialog pay-method__button"
-                        disabled={!live || methodAmount(methodAmounts[method]) <= 0}
-                        title={live ? undefined : t('gateway.comingSoon')}
-                        onClick={() => {
-                          setClickError('');
-                          setLastClickPayment(null);
-                          setScanProvider(method);
-                          setClickOpen(true);
-                        }}
-                      >
-                        {t('gateway.accept')}
-                      </button>
-                    )}
-                    {takenHere ? (
-                      <span className="pay-method__done">
-                        {isCash || isUsd
-                          ? t('gateway.cashCollected')
-                          : t('gateway.clickCollected', {
-                            amount: clickTakenUzs.toLocaleString(
-                              undefined, { maximumFractionDigits: 0 },
-                            ),
-                          })}
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-
-            {overAllocated(uzsForSplit, methodAmounts) ? (
-              <div className="error-message" style={{ marginTop: 8 }}>
-                {t('gateway.overAllocated')}
-              </div>
-            ) : null}
-
-            {/* The charges that stop Yakunlash. Stated separately from money in hand, with the
-                amount **not** added up: nobody knows whether that money exists, and showing a
-                total would imply it does. */}
-            {gatewayPayments.some(isPending) ? (
-              <div className="form-card gw-panel gw-panel--blocked">
-                <strong className="gw-panel__title">
-                  {t('gateway.blockingTitle', {
-                    count: gatewayPayments.filter(isPending).length,
-                  })}
-                </strong>
-                <p className="gw-panel__body">{t('gateway.blockingBody')}</p>
-              </div>
-            ) : null}
-          </div>
+          <PaymentMethodRow gw={gw} usdPosted={usdPosted} t={t} />
         </div>
         <div className="form-actions">
           <SubmitButton className="btn-primary">
@@ -1262,21 +876,7 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
 
       {/* Outside the completion form on purpose: a form nested in a form is invalid HTML, and the
           inner submit would bubble up and complete the sale instead of charging the card. */}
-      <ClickChargeModal
-        open={clickOpen}
-        onClose={() => setClickOpen(false)}
-        // The amount typed into the Click box, when there is one: the cashier has already decided
-        // how much of this sale goes on Click, and re-suggesting the whole sale would invite
-        // charging the customer for the cash part as well.
-        dueUzs={methodAmount(methodAmounts[scanProvider]) || clickDueUzs}
-        payments={gatewayPayments}
-        busy={clickBusy}
-        error={clickError}
-        lastPayment={lastClickPayment}
-        onCharge={handleClickCharge}
-        onCheck={handleClickCheck}
-        labels={clickLabels}
-      />
+      <ClickChargeModal {...gw.modalProps} />
     </Modal>
   );
 }

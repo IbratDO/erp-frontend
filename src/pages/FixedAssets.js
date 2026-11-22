@@ -13,6 +13,7 @@ import PageTitle from '../components/PageTitle';
 import { formatAppNumber } from '../utils/localeFormat';
 import './TablePage.css';
 import AmountInput from '../components/AmountInput';
+import AccountSelect from '../components/AccountSelect';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
 import TableDownloadButton from '../components/TableDownloadButton';
@@ -35,6 +36,14 @@ const defaultPaymentState = {
   action: 'pay',
   payment_uzs: '',
   payment_usd: '',
+  // Phase 2: which account the money leaves from, per currency. Blank is "the route the shop
+  // has always used" -- cash, then card -- so a form opened and not touched records exactly
+  // what it recorded before the picker existed.
+  uzs_account: '',
+  usd_account: '',
+  // Selling: has the buyer paid? The same question and the same field name the till and Egasi
+  // kapitali use, so one reader can read all three.
+  is_received: true,
   notes: '',
 };
 
@@ -76,7 +85,6 @@ const FixedAssets = () => {
     current_value: '',
     depreciation: '',
     notes: '',
-    pay_immediately: false,
   });
 
   const categoryOptions = useMemo(
@@ -115,10 +123,53 @@ const FixedAssets = () => {
     fetchBalances();
   }, []);
 
-  const getAvailableBalance = (currency) => cashBalanceTotalByCurrency(balances, currency);
+  /**
+   * What is available for a leg of this payment.
+   *
+   * **The account has to be passed in.** Without it this sums cash and card, so a purchase the
+   * bank could cover would be refused by the page with the money visible on Pul balansi — and a
+   * purchase the bank could *not* cover would be waved through here and refused by the server.
+   * That is the same fault slice 7 found in the refund form's own pre-flight; the rule is that a
+   * page checking affordability must ask the question the server will ask.
+   */
+  const getAvailableBalance = (currency, account = '') =>
+    cashBalanceTotalByCurrency(balances, currency, account);
 
   const formatCurrency = (currency) =>
     (currency || 'USD').toUpperCase() === 'UZS' ? uzsLabel : t('currency.usd', { ns: 'common' });
+
+  /**
+   * Recording that a credit buyer finally paid.
+   *
+   * **The account is asked again rather than reused.** What the buyer said at sale time was
+   * their intention; what the books need is where the money landed, which is only knowable now.
+   * The server reads it the same way and falls back to the account named at sale.
+   */
+  const [proceedsTarget, setProceedsTarget] = useState(null);
+  const [proceedsAccount, setProceedsAccount] = useState('');
+
+  const openProceeds = (asset) => {
+    setProceedsTarget(asset);
+    setProceedsAccount(asset.sale_proceeds_account || '');
+  };
+
+  const confirmProceeds = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/fixed-assets/${proceedsTarget.id}/confirm_sale_receipt/`, {
+        ...(proceedsAccount ? { balance_type: proceedsAccount } : {}),
+      });
+      setProceedsTarget(null);
+      fetchAssets();
+      fetchBalances();
+      showNotification(t('notifications.saved'));
+    } catch (err) {
+      showNotification(
+        err.response?.data?.error || t('notifications.saveFailed'),
+        'error',
+      );
+    }
+  };
 
   const prefillPaymentForAsset = (asset, action) => {
     const cost = parseFloat(asset.purchase_cost) || 0;
@@ -147,9 +198,14 @@ const FixedAssets = () => {
         current_value: form.current_value || form.purchase_cost || 0,
         depreciation: form.depreciation || null,
         notes: form.notes,
-        pay_immediately: form.pay_immediately,
-        payment_uzs: form.pay_immediately && form.currency === 'UZS' ? form.purchase_cost : 0,
-        payment_usd: form.pay_immediately && form.currency === 'USD' ? form.purchase_cost : 0,
+        // **Adding an asset no longer moves money.** The form records the purchase; paying for
+        // it is the separate To'lash step, on the owner's instruction of 2026-11-22.
+        //
+        // That is the better of the two routes rather than merely the simpler one: this path
+        // creates a pending `FinanceRecord` (`create_pending_finance_for_asset`) which To'lash
+        // then completes, so the expense row can record **which account paid**. The one-press
+        // route had no pending row to fill, so the account reached the ledger and never the
+        // expense row. The server still accepts `pay_immediately` for API callers.
       });
       setShowForm(false);
       setForm({
@@ -161,7 +217,6 @@ const FixedAssets = () => {
         current_value: '',
         depreciation: '',
         notes: '',
-        pay_immediately: false,
       });
       fetchAssets();
       fetchBalances();
@@ -178,10 +233,21 @@ const FixedAssets = () => {
 
     const uzs = parseFloat(paymentForm.payment_uzs) || 0;
     const usd = parseFloat(paymentForm.payment_usd) || 0;
+    // **Both directions name an account; only one of them is spending.** Paying asks which
+    // pocket the money leaves, selling asks which it arrives in — the server reads the same two
+    // keys either way. What must not be shared is the affordability check below: money arriving
+    // needs no funds behind it.
+    const spending = paymentForm.action === 'pay';
+    const receiving = paymentForm.action === 'sell';
+    const uzsAccount = spending || receiving ? paymentForm.uzs_account : '';
+    const usdAccount = spending || receiving ? paymentForm.usd_account : '';
     const payload = {
       payment_uzs: uzs,
       payment_usd: usd,
       notes: paymentForm.notes,
+      ...(uzsAccount ? { uzs_account: uzsAccount } : {}),
+      ...(usdAccount ? { usd_account: usdAccount } : {}),
+      ...(receiving && !paymentForm.is_received ? { is_received: false } : {}),
     };
 
     if (paymentForm.action !== 'receive') {
@@ -189,12 +255,20 @@ const FixedAssets = () => {
         showNotification(t('notifications.enterPayment'), 'error');
         return;
       }
-      if (uzs > 0 && getAvailableBalance('UZS') < uzs) {
-        showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS'), uzs), 'error');
+    }
+    // **⚠️ Only a payment is checked for funds, and this used to check a sale too.** Selling is
+    // money arriving, so the shop having less than the price is the normal case — yet the page
+    // refused it with "insufficient balance" before the server was asked, which is the same
+    // wrong question `sell_fixed_asset` was asking on the other side. Found on 2026-11-22.
+    if (spending) {
+      const availUzs = getAvailableBalance('UZS', uzsAccount);
+      const availUsd = getAvailableBalance('USD', usdAccount);
+      if (uzs > 0 && availUzs < uzs) {
+        showNotification(formatInsufficientLedgerMessage('UZS', availUzs, uzs), 'error');
         return;
       }
-      if (usd > 0 && getAvailableBalance('USD') < usd) {
-        showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD'), usd), 'error');
+      if (usd > 0 && availUsd < usd) {
+        showNotification(formatInsufficientLedgerMessage('USD', availUsd, usd), 'error');
         return;
       }
     }
@@ -341,9 +415,14 @@ const FixedAssets = () => {
               </div>
               <div className="form-group">
                 <label>{t('form.purchaseDate')}</label>
+                {/* An asset bought "in the future" is invisible to the balance sheet until
+                    that day arrives, while the money for it leaves now — so the picker will
+                    not offer a later date. The server refuses one too; this is so nobody has
+                    to be refused to find out. */}
                 <input
                   type="date"
                   required
+                  max={new Date().toISOString().slice(0, 10)}
                   value={form.purchase_date}
                   onChange={(e) => setForm({ ...form, purchase_date: e.target.value })}
                 />
@@ -371,6 +450,16 @@ const FixedAssets = () => {
                   value={form.current_value}
                   onChange={(e) => setForm({ ...form, current_value: e.target.value })}
                 />
+                {/* **A typed 0 is not an empty box.** Blank here copies the price; `0` is a
+                    real answer and is kept, which is how an asset came to be paid for and
+                    carried at nothing. Said on screen because neither the form nor the server
+                    can tell a deliberate zero from a mistaken one. */}
+                <small className="form-hint">
+                  {(parseFloat(form.current_value) === 0 && form.current_value !== ''
+                    && (parseFloat(form.purchase_cost) || 0) > 0)
+                    ? t('form.currentValueZero')
+                    : t('form.currentValueHint')}
+                </small>
               </div>
               <div className="form-group">
                 <label>{t('form.depreciation')}</label>
@@ -384,20 +473,10 @@ const FixedAssets = () => {
                 <label>{t('form.notes')}</label>
                 <textarea rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               </div>
-              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={form.pay_immediately}
-                    onChange={(e) => setForm({ ...form, pay_immediately: e.target.checked })}
-                  />
-                  {t('form.payImmediately')}
-                </label>
-              </div>
             </div>
             <div className="form-actions">
               <SubmitButton className="btn-primary">
-                {form.pay_immediately ? t('form.payNowReceiveLater') : t('form.createPurchaseOrder')}
+                {t('form.createPurchaseOrder')}
               </SubmitButton>
               <button type="button" className="btn-edit" onClick={() => setShowForm(false)}>
                 {t('actions.cancel', { ns: 'common' })}
@@ -467,6 +546,22 @@ const FixedAssets = () => {
                     }
                   />
                 </div>
+                {/* Shown once an amount is typed. **Both directions ask**: paying asks which
+                    pocket the money leaves, selling which it arrives in, and `incoming` is what
+                    changes the wording between the two. Receiving an asset moves no money, so it
+                    asks nothing. One picker per currency, because an account is
+                    currency-specific. `AccountSelect` draws its own `form-group`, so it is a
+                    sibling in the grid, not a child of the amount's. */}
+                {paymentForm.action !== 'receive'
+                  && (parseFloat(paymentForm.payment_uzs) || 0) > 0 && (
+                  <AccountSelect
+                    id="pay-asset-uzs-account"
+                    currency="UZS"
+                    value={paymentForm.uzs_account}
+                    onChange={(v) => setPaymentForm({ ...paymentForm, uzs_account: v })}
+                    incoming={paymentForm.action === 'sell'}
+                  />
+                )}
                 <div className="form-group">
                   <label>{t('payment.usdPayment')}</label>
                   <AmountInput currency="USD"
@@ -479,6 +574,49 @@ const FixedAssets = () => {
                     }
                   />
                 </div>
+                {paymentForm.action !== 'receive'
+                  && (parseFloat(paymentForm.payment_usd) || 0) > 0 && (
+                  <AccountSelect
+                    id="pay-asset-usd-account"
+                    currency="USD"
+                    value={paymentForm.usd_account}
+                    onChange={(v) => setPaymentForm({ ...paymentForm, usd_account: v })}
+                    incoming={paymentForm.action === 'sell'}
+                  />
+                )}
+              </div>
+            )}
+            {paymentForm.action === 'sell' && (
+              <div className="form-group" style={{ marginTop: 8 }}>
+                <label>{t('payment.arrivalLabel')}</label>
+                {/*
+                  Equipment sold between businesses is normally paid for later, and before this
+                  the only way to record that was to type it as cash — money in the till that
+                  nobody had handed over.
+                */}
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="asset-sale-arrival"
+                    checked={paymentForm.is_received}
+                    onChange={() => setPaymentForm({ ...paymentForm, is_received: true })}
+                  />
+                  <span>{t('payment.arrivalReceived')}</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="asset-sale-arrival"
+                    checked={!paymentForm.is_received}
+                    onChange={() => setPaymentForm({ ...paymentForm, is_received: false })}
+                  />
+                  <span>{t('payment.arrivalExpected')}</span>
+                </label>
+                <small className="form-hint">
+                  {paymentForm.is_received
+                    ? t('payment.arrivalReceivedHint')
+                    : t('payment.arrivalExpectedHint')}
+                </small>
               </div>
             )}
             {paymentForm.action === 'sell' && (
@@ -612,6 +750,29 @@ const FixedAssets = () => {
                             amount: formatAppNumber(a.sale_price),
                             currency: formatCurrency(a.sale_currency || a.currency),
                           })}
+                          {/*
+                            Shown only when the money is still out. A sale paid at the time says
+                            nothing extra, because "paid" is what every sale before this feature
+                            meant and the row would otherwise grow a line that tells nobody
+                            anything.
+                          */}
+                          {a.sale_proceeds_received === false && (
+                            <div style={{ marginTop: 4 }}>
+                              <span className="status-badge status-pending">
+                                {t('table.proceedsWaiting')}
+                              </span>
+                              {isAdmin && (
+                                <button
+                                  type="button"
+                                  className="btn-edit"
+                                  style={{ marginLeft: 6 }}
+                                  onClick={() => openProceeds(a)}
+                                >
+                                  {t('table.proceedsConfirm')}
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </td>
@@ -675,6 +836,53 @@ const FixedAssets = () => {
           </tbody>
         </table>
       </div>
+
+      {/*
+        Recording the proceeds of a credit sale. Its own modal, because the one question it asks
+        decides which bucket is credited, and a dropdown inside a table row is the sort of thing
+        people change by accident while scrolling.
+      */}
+      <Modal
+        open={!!proceedsTarget}
+        onClose={() => setProceedsTarget(null)}
+        title={t('proceeds.title')}
+        closeLabel={t('actions.close', { ns: 'common' })}
+        closeOnBackdrop={false}
+      >
+        {proceedsTarget && (
+          <BusyForm onSubmit={confirmProceeds}>
+            <p style={{ margin: '0 0 12px' }}>
+              {t('proceeds.body', {
+                name: proceedsTarget.name,
+                amount: formatAppNumber(proceedsTarget.sale_price),
+                currency: formatCurrency(
+                  proceedsTarget.sale_currency || proceedsTarget.currency,
+                ),
+              })}
+            </p>
+            <AccountSelect
+              id="asset-proceeds-account"
+              currency={(proceedsTarget.sale_currency || proceedsTarget.currency || 'USD')
+                .toUpperCase()}
+              value={proceedsAccount}
+              onChange={setProceedsAccount}
+              incoming
+            />
+            <div className="form-actions" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn-edit btn-dialog"
+                onClick={() => setProceedsTarget(null)}
+              >
+                {t('actions.cancel', { ns: 'common' })}
+              </button>
+              <SubmitButton className="btn-primary btn-dialog">
+                {t('proceeds.confirm')}
+              </SubmitButton>
+            </div>
+          </BusyForm>
+        )}
+      </Modal>
     </div>
   );
 };

@@ -897,6 +897,65 @@ export function transferInSaleCurrency(paymentFormData, saleCurrency, rate) {
 }
 
 /**
+ * May this sale be settled by bank transfer at all?
+ *
+ * **One rule, three forms.** Complete & Pay asks it, and so do both halves of
+ * Buyurtmadan sotuvni yakunlash — the single sale and the group. Written out at each of those
+ * would be the same arrangement the nasiya checks are in, where the second copy is the one a
+ * later edit forgets; the server's own `_transfer_completion_refusal` docstring says exactly
+ * that about its side of the same question.
+ *
+ * Three conditions, and none of them is a permission:
+ *
+ * * **A customer.** "Keyin to'lanadi" opens a receivable, and a debt owed by nobody cannot be
+ *   collected. The server re-checks it, because hiding a control hides nothing from a hand-made
+ *   request.
+ * * **One currency across the group.** A synthetic group borrows its first line's currency, so
+ *   trusting that alone would let a mixed basket offer a transfer on the strength of one line.
+ * * **The CBU rate, on a dollar-priced sale only.** The amount wired is always som; on a dollar
+ *   sale that som has to be valued, and offering the box before the rate arrives means offering
+ *   a figure the form cannot check.
+ *
+ * It deliberately says nothing about whether anything is still owing. The commonest case is a
+ * sale settled *entirely* by transfer, where nothing has been typed and nothing is short — a box
+ * that only appeared once you had underpaid could never be reached from there.
+ */
+export function transferAvailableFor({ sale, lines = null, cbuRate = null } = {}) {
+  if (!sale) return false;
+  const hasCustomer = !!(sale.customer_detail?.id || sale.customer);
+  if (!hasCustomer) return false;
+  const rows = lines?.length ? lines : [sale];
+  const currencies = new Set(
+    rows.map((row) => (row?.sale_currency || '').toUpperCase()),
+  );
+  if (currencies.size !== 1) return false;
+  const [sc] = [...currencies];
+  return sc === 'UZS' || !!cbuRate;
+}
+
+/**
+ * The transfer keys a completion request carries, or `{}` when the box is off.
+ *
+ * Shared so that Complete & Pay and Complete-from-Order cannot send a transfer two different
+ * ways. The amount is **always** sent when the box is on, because the server requires a named
+ * figure — a transfer is never "whatever is left", unlike a credit.
+ *
+ * `transfer_received` ("Pul tushgan") rides only alongside an amount. On its own it is a
+ * half-filled form, and the server refuses it with a message about the missing amount — so a
+ * stale flag left behind by a cleared box would surface as an error about a field the user
+ * cannot see.
+ */
+export function transferRequestFields(form) {
+  if (!form?.apply_transfer) return {};
+  const amount = parseFloat(form.transfer_amount);
+  if (!Number.isFinite(amount) || amount <= 0) return {};
+  return {
+    transfer_amount: amount,
+    ...(form.transfer_received ? { transfer_received: true } : {}),
+  };
+}
+
+/**
  * Shortfall: underpayment may be completed as discount only after the user selects it (no on credit).
  */
 export function computePaymentShortfallMeta(sale, paymentFormData, cbuRate) {
@@ -1097,6 +1156,61 @@ export function computeReservedPaymentMeta(sale, uzsStr, usdStr, cbuRate, form =
   };
 }
 
+/**
+ * What the shop actually received, which is **not what the boxes say**.
+ *
+ * The money boxes hold the sale's total; the transfer is the slice of it that lands in the bank,
+ * so it comes off here. This is the one place that subtraction happens on the way out, and it is
+ * one place on purpose: Complete & Pay's single sale, every line of its group, and both halves of
+ * Buyurtmadan sotuvni yakunlash all pass through it, so none of them can record money the drawer
+ * never saw and no two of them can drift apart.
+ *
+ * **The som box carries it first, because a transfer is som.** Same currency, so no rate and no
+ * rounding are involved in the common case; only what the som box cannot cover converts and comes
+ * off the dollars. That one ordering handles both sale currencies, so neither the sale's price nor
+ * which box the cashier happened to use can change what is recorded.
+ *
+ * Taking it off a box chosen by the *sale's* currency is what this replaced, and it was wrong in
+ * both directions whenever a sale was settled in both currencies at once. A dollar sale paid $5 in
+ * notes, 84 000 som in notes and 96 000 som wired put the wired som on the som box -- the natural
+ * place, the transfer being som -- and the $8 subtraction was clamped at the $5 the dollar box
+ * held, so the sale recorded $23 against a $20 price. A som sale whose transfer ran past the som
+ * box lost the remainder the same way. Neither was caught by the form, because the check adds the
+ * two boxes together before subtracting and so saw a payment that balanced.
+ *
+ * **A caller that builds its own request body must come through here.** Sending the typed boxes
+ * untouched alongside a transfer tells the server the customer both handed the money over and
+ * wired it: the till is credited with cash nobody put in it and the sale reads as overpaid by the
+ * whole wire.
+ */
+export function payableLegsAfterTransfer(form, saleCurrency, rate) {
+  const sc = (saleCurrency || 'USD').toUpperCase();
+  const transferPart = transferInSaleCurrency(form, sc, rate);
+  const uzsTyped = parseFloat(form?.uzs) || 0;
+  const usdTyped = parseFloat(form?.usd) || 0;
+  const transferRate = Number(rate);
+  const transferRateUsable = Number.isFinite(transferRate) && transferRate > 0;
+  // Whole som, and never more than the box holds: what is left over is `somSpill`.
+  const somOff = Math.min(transferPart.som, uzsTyped);
+  const somSpill = transferPart.som - somOff;
+  // The spill needs a rate to cross the currency line. Without one nothing comes off the dollars
+  // rather than a guess coming off them -- `transferNeedsRate` blocks the form in that state, so
+  // the untaken subtraction cannot reach the books.
+  const spillInUsd = somSpill > 0 && transferRateUsable ? somSpill / transferRate : 0;
+  return {
+    // Whole som on the som side, cents on the dollar side -- the smallest thing anybody can hand
+    // over in each. Never negative, for the reason given in `transferInSaleCurrency`.
+    uzs: Math.max(0, Math.round(uzsTyped - somOff)),
+    usd: Math.max(0, Math.round((usdTyped - spillInUsd) * 100) / 100),
+    // The wire the som box could not cover, and the dollars it would have to cross into. Handed
+    // back rather than recomputed by the caller, because "did this transfer cross the currency
+    // line" is the question that decides whether the CBU rate has to travel with the request --
+    // and two answers to it is how a sale gets classified against a rate nobody was shown.
+    somSpill,
+    usdTyped,
+  };
+}
+
 export function buildCompleteSaleRequest(paymentFormData, meta, exchangeRate) {
   // **What the shop actually received, which is not what the boxes say.** The boxes hold the
   // sale's total; the transfer is the slice of it that lands in the bank, so it comes off here.
@@ -1119,28 +1233,17 @@ export function buildCompleteSaleRequest(paymentFormData, meta, exchangeRate) {
   // dollar box held, so the sale recorded $23 against a $20 price. A som sale whose transfer ran
   // past the som box lost the remainder the same way. Neither was caught by the form, because the
   // check adds the two boxes together before subtracting and so saw a payment that balanced.
-  const scForTransfer = (meta?.sc || paymentFormData.sale_currency || 'USD').toUpperCase();
-  const transferPart = transferInSaleCurrency(
-    paymentFormData, scForTransfer, exchangeRate?.rate,
+  const legs = payableLegsAfterTransfer(
+    paymentFormData,
+    meta?.sc || paymentFormData.sale_currency,
+    exchangeRate?.rate,
   );
-  const uzsTyped = parseFloat(paymentFormData.uzs) || 0;
-  const usdTyped = parseFloat(paymentFormData.usd) || 0;
-  const transferRate = Number(exchangeRate?.rate);
-  const transferRateUsable = Number.isFinite(transferRate) && transferRate > 0;
-  // Whole som, and never more than the box holds: what is left over is `somSpill`.
-  const somOff = Math.min(transferPart.som, uzsTyped);
-  const somSpill = transferPart.som - somOff;
-  // The spill needs a rate to cross the currency line. Without one nothing comes off the dollars
-  // rather than a guess coming off them -- `transferNeedsRate` blocks the form in that state, so
-  // the untaken subtraction cannot reach the books.
-  const spillInUsd = somSpill > 0 && transferRateUsable ? somSpill / transferRate : 0;
+  const { somSpill, usdTyped } = legs;
   const requestData = {
     status: 'completed',
     notes: String(paymentFormData.completion_notes || '').trim(),
-    // Whole som on the som side, cents on the dollar side -- the smallest thing anybody can
-    // hand over in each. Never negative, for the reason given in `transferInSaleCurrency`.
-    uzs: Math.max(0, Math.round(uzsTyped - somOff)),
-    usd: Math.max(0, Math.round((usdTyped - spillInUsd) * 100) / 100),
+    uzs: legs.uzs,
+    usd: legs.usd,
   };
   if (paymentFormData.balance_shortfall_type === 'discount') {
     requestData.balance_shortfall_type = 'discount';
@@ -1168,17 +1271,7 @@ export function buildCompleteSaleRequest(paymentFormData, meta, exchangeRate) {
   }
   // Bank transfer. `transfer_amount` is always sent when the box is on — the server requires a
   // named figure, for the reason given in `emptyPaymentFormState`.
-  if (paymentFormData.apply_transfer) {
-    const transfer = parseFloat(paymentFormData.transfer_amount);
-    if (Number.isFinite(transfer) && transfer > 0) {
-      requestData.transfer_amount = transfer;
-      // "Pul tushgan". Sent only alongside an amount, so a stale flag on its own can never reach
-      // the server and be refused for a half-filled form.
-      if (paymentFormData.transfer_received) {
-        requestData.transfer_received = true;
-      }
-    }
-  }
+  Object.assign(requestData, transferRequestFields(paymentFormData));
   if (paymentFormData.apply_currency_conversion_difference) {
     requestData.apply_currency_conversion_difference = true;
     // Only meaningful alongside additional profit, where it says how the surplus divides.

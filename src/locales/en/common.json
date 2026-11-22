@@ -196,6 +196,8 @@
   "optional": "optional",
   "account": {
     "label": "Account",
+    "labelOutgoing": "Account (paid from)",
+    "labelIncoming": "Account (received into)",
     "auto": "Automatic (cash, then card)",
     "hint": "Choose the account the money actually left.",
     "autoIncoming": "Automatic (cash)",

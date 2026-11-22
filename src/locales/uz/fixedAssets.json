@@ -14,7 +14,9 @@
     "notes": "Izoh",
     "payImmediately": "Darhol naqddan to‘lash (vosita kelganda alohida qabul qiling)",
     "payNowReceiveLater": "Hozir to‘lash (keyinroq qabul qilish)",
-    "createPurchaseOrder": "Xarid buyurtmasi yaratish"
+    "createPurchaseOrder": "Xarid buyurtmasi yaratish",
+    "currentValueHint": "Bo'sh qoldirilsa, xarid narxi qo'yiladi.",
+    "currentValueZero": "⚠️ 0 kiritildi — vosita balansda qiymatsiz turadi. To'laganingizda pul kassadan chiqadi, balansga esa hech narsa qo'shilmaydi. Bo'sh qoldiring yoki haqiqiy qiymatini yozing."
   },
   "categories": {
     "vehicle": "Transport",
@@ -47,7 +49,12 @@
     "sellTitle": "Vositani sotish — {{name}}",
     "title": "To‘lov",
     "usdPayment": "USD to‘lov",
-    "uzsPayment": "UZS to‘lov"
+    "uzsPayment": "UZS to‘lov",
+    "arrivalLabel": "Pul holati",
+    "arrivalReceived": "Pul tushgan — pul allaqachon hisobda",
+    "arrivalExpected": "Keyin to'lanadi — pul kutilmoqda",
+    "arrivalReceivedHint": "Pul darhol tanlangan hisobga kiritiladi.",
+    "arrivalExpectedHint": "Hozir pul ko'chmaydi. Vosita balansdan chiqadi, pul esa aktiv sifatida kutiladi — kelganda \"Pul tushgani\"ni belgilaysiz."
   },
   "table": {
     "name": "Nom",
@@ -61,7 +68,9 @@
     "noRows": "Asosiy vositalar yo‘q",
     "payableOnCredit": "Kreditorlik (kreditda)",
     "paid": "To‘langan",
-    "sold": "Sotilgan: {{amount}} {{currency}}"
+    "sold": "Sotilgan: {{amount}} {{currency}}",
+    "proceedsWaiting": "Pul kutilmoqda",
+    "proceedsConfirm": "Pul tushgani"
   },
   "actions": {
     "pay": "To‘lash",
@@ -117,5 +126,10 @@
     "whatHappens": "Nima bo‘ladi",
     "willAdd": "Qo'shiladi",
     "willSkip": "O'tkazib yuboriladi"
+  },
+  "proceeds": {
+    "title": "Sotuv puli tushganini qayd etish",
+    "body": "{{name}} {{amount}} {{currency}} ga sotilgan. Pul aynan qaysi hisobga tushdi?",
+    "confirm": "Tasdiqlash"
   }
 }

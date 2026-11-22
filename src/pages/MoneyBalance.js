@@ -178,6 +178,10 @@ const MoneyBalance = () => {
   const [filter, setFilter] = useState({
     balance_type: '',
     transaction_type: '',
+    // Kirim / Chiqim — the Amal column. Sent to the server rather than filtered here, so the
+    // page's own 500-row window is 500 rows *of what was asked for*: filtering after the fetch
+    // would show a short page and read as "there are only these few".
+    operation: '',
     currency: '',
     year: '',
     month: '',
@@ -285,6 +289,7 @@ const MoneyBalance = () => {
       const params = new URLSearchParams();
       if (filter.balance_type) params.append('balance_type', filter.balance_type);
       if (filter.transaction_type) params.append('transaction_type', filter.transaction_type);
+      if (filter.operation) params.append('operation', filter.operation);
       const dateRange = buildTransactionDateRange(filter);
       if (dateRange?.dateFrom) params.append('date_from', dateRange.dateFrom);
       if (dateRange?.dateTo) params.append('date_to', dateRange.dateTo);
@@ -643,6 +648,27 @@ const MoneyBalance = () => {
             </select>
           </div>
           <div className="filter-field">
+            <label>{t('operation')}</label>
+            <select
+              value={filter.operation}
+              onChange={(e) => setFilter({ ...filter, operation: e.target.value })}
+            >
+              <option value="">{t('filters.all', { ns: 'common' })}</option>
+              {/*
+                The two values the column itself prints, through the same `tOp` the cell uses, so
+                the option and the row can never read differently. `BalanceTransaction.operation`
+                has exactly these two choices; a third would need adding here as well, which is
+                why they are written out rather than derived from the rows on screen — a value
+                with no rows today would vanish from the filter that finds it tomorrow.
+              */}
+              {['add', 'subtract'].map((op) => (
+                <option key={op} value={op}>
+                  {tOp(op)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="filter-field">
             <label>{t('filters.year', { ns: 'common' })}</label>
             <select
               value={filter.year}
@@ -694,6 +720,7 @@ const MoneyBalance = () => {
                 setFilter({
                   balance_type: '',
                   transaction_type: '',
+                  operation: '',
                   currency: '',
                   year: '',
                   month: '',

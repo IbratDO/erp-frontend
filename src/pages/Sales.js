@@ -62,11 +62,21 @@ import {
   buildSplitCurrencyConfirmMessage,
   buildAdditionalProfitConfirmMessage,
   buildCreditConfirmMessage,
+  transferAvailableFor,
+  transferRequestFields,
+  payableLegsAfterTransfer,
 } from '../utils/saleCompletePayHelpers';
 import { runSalePaymentSubmitFlow } from '../utils/salePaymentFlowHelpers';
 import ShortfallClassificationFields, {
   isUnderpaidMeta,
 } from '../components/ShortfallClassificationFields';
+import TransferClassificationFields from '../components/TransferClassificationFields';
+import PaymentMethodRow from '../components/PaymentMethodRow';
+import ClickChargeModal from '../components/ClickChargeModal';
+import useGatewayMethods from '../hooks/useGatewayMethods';
+import { withGatewayRefs, withGatewayRefsOnEveryLine } from '../utils/gatewayPayHelpers';
+import { transferInSaleCurrency } from '../utils/saleCompletePayHelpers';
+import { formatGrouped } from '../utils/paymentMethods';
 import useCbuExchangeRate from '../hooks/useCbuExchangeRate';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatAppDateTime } from '../utils/localeFormat';
@@ -632,6 +642,7 @@ const Sales = () => {
 
   const closeCompleteFromOrderForm = () => {
     setShowCompleteFromOrderForm(false);
+    cfoGw.reset();
     setCompleteFromOrderPackageLines(EMPTY_PKG_LINES());
     setCompleteFromOrderData({
       saleId: null, customer: '', selling_price: '', sale_type: 'bought_from_shop',
@@ -639,12 +650,17 @@ const Sales = () => {
       balance_shortfall_type: '', balance_shortfall_amount: '',
       apply_credit: false, credit_amount: '', credit_due_date: '',
       apply_currency_conversion_difference: false,
+      apply_transfer: false, transfer_amount: '', transfer_received: false,
       apply_change: false, change_uzs: '', change_usd: '',
     });
   };
 
   const closeCompleteFromOrderGroupForm = () => {
     setShowCompleteFromOrderGroupForm(false);
+    // A typed Click amount and a cash tick belong to the basket that was on screen. Left behind,
+    // the next basket opens with somebody else's split already filled in and a drawer tick it
+    // never earned.
+    cfoGroupGw.reset();
     setCompleteFromOrderGroupData({
       saleGroupId: null, sale_type: 'bought_from_shop',
       deposit_received: false, deposit_amount: '', deposit_currency: 'USD', lines: [],
@@ -1315,6 +1331,11 @@ const Sales = () => {
     credit_amount: '',
     credit_due_date: '',
     apply_currency_conversion_difference: false,
+    // Perechisleniye. Beside the credit fields rather than inside the shortfall group, because a
+    // sale settled wholly by bank transfer types no money at all and so is never "short".
+    apply_transfer: false,
+    transfer_amount: '',
+    transfer_received: false,
     apply_change: false,
     change_uzs: '',
     change_usd: '',
@@ -1614,6 +1635,9 @@ const Sales = () => {
         credit_amount: '',
         credit_due_date: '',
         apply_currency_conversion_difference: false,
+        apply_transfer: false,
+        transfer_amount: '',
+        transfer_received: false,
         apply_change: false,
         change_uzs: '',
         change_usd: '',
@@ -1653,6 +1677,12 @@ const Sales = () => {
         credit_amount: '',
         credit_due_date: '',
         apply_currency_conversion_difference: false,
+        // Each line is its own sale with its own customer, so each names its own transfer. A
+        // group figure apportioned across the lines is the shape Complete & Pay needs, where one
+        // basket is settled once; here the lines already have separate payment boxes.
+        apply_transfer: false,
+        transfer_amount: '',
+        transfer_received: false,
         apply_change: false,
         change_uzs: '',
         change_usd: '',
@@ -1734,6 +1764,9 @@ const Sales = () => {
             credit_amount: line.credit_amount,
             credit_due_date: line.credit_due_date,
             apply_currency_conversion_difference: line.apply_currency_conversion_difference,
+            apply_transfer: line.apply_transfer,
+            transfer_amount: line.transfer_amount,
+            transfer_received: line.transfer_received,
             apply_change: line.apply_change,
             change_uzs: line.change_uzs,
             change_usd: line.change_usd,
@@ -1749,6 +1782,25 @@ const Sales = () => {
           }
           if (meta.changePending) {
             showNotification(t('completePay.errRateLoading'), 'error');
+            return;
+          }
+        }
+        // The transfer is checked before the shortfall gate, not after it: a line settled
+        // wholly by bank transfer is not short, so everything below this point is skipped on
+        // exactly the line most likely to carry one.
+        if (line.apply_transfer) {
+          if (!(parseFloat(line.transfer_amount) > 0)) {
+            showNotification(t('completePay.errTransferAmount'), 'error');
+            return;
+          }
+          if (meta.transferNotWholeSom) {
+            showNotification(t('completePay.transferWholeSomOnly'), 'error');
+            return;
+          }
+          // A dollar-priced line values its som at the CBU rate. Submitting before the rate
+          // lands would classify the sale against a rate nobody was shown.
+          if (meta.transferNeedsRate) {
+            showNotification(cfoGroupExchangeRateError || t('completePay.errCbuRate'), 'error');
             return;
           }
         }
@@ -1775,6 +1827,36 @@ const Sales = () => {
       }
     }
 
+    // Every part of the som has to have been collected, each by its own kind of evidence: the
+    // drawer by a person who looked in it, Click by Click. A sale completed short credits the
+    // till with money the shop does not have, and every report downstream believes it.
+    if (completeFromOrderGroupData.sale_type === 'bought_from_shop') {
+      const blocked = cfoGroupGw.blockingMessage();
+      if (blocked) {
+        showNotification(blocked, 'error');
+        return;
+      }
+    }
+
+    // **"Pul tushgan" asks, and names the customer and the sum rather than saying "are you
+    // sure".** A confirm that only asks is one people learn to dismiss; one that states what is
+    // about to be asserted is one they read. This is money entering the books on the cashier's
+    // word, so it is the one place in this form that deserves the friction. Asked per line,
+    // because each line is its own sale with its own customer and its own figure.
+    if (completeFromOrderGroupData.sale_type === 'bought_from_shop') {
+      for (const line of completeFromOrderGroupData.lines) {
+        if (!(line.apply_transfer && line.transfer_received)) continue;
+        const saleRow = sales.find((sl) => sl.id === line.saleId);
+        const ok = window.confirm(
+          t('completePay.transferReceivedConfirm', {
+            customer: saleRow?.customer_detail?.name || '',
+            amount: formatGrouped(parseFloat(line.transfer_amount) || 0),
+          }),
+        );
+        if (!ok) return;
+      }
+    }
+
     try {
       const payload = {
         sale_group: completeFromOrderGroupData.saleGroupId,
@@ -1783,11 +1865,21 @@ const Sales = () => {
           const active = (l.packageLines || []).filter((pl) => pl.package_type && pl.quantity > 0);
           const discount = parseFloat(l.balance_shortfall_amount);
           const isDelivery = completeFromOrderGroupData.sale_type === 'delivery';
+          const onTransfer = completeFromOrderGroupData.sale_type === 'bought_from_shop';
+          // **The boxes hold this line's total; what the bank sends comes off here.** Sending
+          // them untouched beside a transfer would tell the server the customer both handed the
+          // money over and wired it — the till credited with cash nobody put in it, and the line
+          // reading as overpaid by the whole wire. One function does it for every form.
+          const legs = payableLegsAfterTransfer(
+            onTransfer ? l : { uzs: l.uzs, usd: l.usd },
+            l.sale_currency,
+            cfoGroupExchangeRate?.rate ?? null,
+          );
           return {
             sale_id: l.saleId,
             selling_price: parseFloat(l.selling_price) || 0,
-            uzs: isDelivery ? 0 : parseFloat(l.uzs) || 0,
-            usd: isDelivery ? 0 : parseFloat(l.usd) || 0,
+            uzs: isDelivery ? 0 : legs.uzs,
+            usd: isDelivery ? 0 : legs.usd,
             ...(active.length > 0
               ? { package_lines: active.map(({ package_type, quantity }) => ({ package_type, quantity })) }
               : {}),
@@ -1814,6 +1906,13 @@ const Sales = () => {
             ...(l.apply_currency_conversion_difference
               ? { apply_currency_conversion_difference: true }
               : {}),
+            // Perechisleniye, through the same builder Complete & Pay uses, so the two forms
+            // cannot send a transfer two different ways. Gated on the sale type the box is
+            // actually offered under rather than merely "not a delivery", so a flag ticked and
+            // then abandoned by switching to Rezerv cannot ride along invisibly.
+            ...(completeFromOrderGroupData.sale_type === 'bought_from_shop'
+              ? transferRequestFields(l)
+              : {}),
             ...(l.apply_change && !isDelivery
               ? {
                 ...((parseFloat(l.change_uzs) || 0) > 0
@@ -1835,7 +1934,17 @@ const Sales = () => {
         }
       }
       if (cfoGroupExchangeRate?.rate) payload.exchange_rate = cfoGroupExchangeRate.rate;
+      // **References only, never an amount.** The server moves the matching slice from the cash
+      // leg to the card leg itself, from charges it made and recorded; a `uzs_card` figure sent
+      // from here would be folded straight back into cash by its sanitiser. Every line carries
+      // the full list rather than a share, because the server consumes greedily under a lock.
+      if (completeFromOrderGroupData.sale_type === 'bought_from_shop') {
+        payload.lines = withGatewayRefsOnEveryLine(
+          payload.lines.map((l) => ({ data: l })), cfoGroupGw.gatewayPayments,
+        ).map((r) => r.data);
+      }
       await api.post('/sales/complete_from_order_group/', payload);
+      cfoGroupGw.reset();
       setShowCompleteFromOrderGroupForm(false);
       fetchSales();
       showNotification(t('completeFromOrder.successGroup', { count: completeFromOrderGroupData.lines.length }), 'success');
@@ -1900,6 +2009,12 @@ const Sales = () => {
             credit_due_date: completeFromOrderData.credit_due_date,
             apply_currency_conversion_difference:
               completeFromOrderData.apply_currency_conversion_difference,
+            // Perechisleniye. The flow validates it, asks the "Pul tushgan" confirmation and
+            // puts the keys on `requestData` through `buildCompleteSaleRequest` — the same route
+            // Complete & Pay takes, so neither form can send a transfer the other's way.
+            apply_transfer: completeFromOrderData.apply_transfer,
+            transfer_amount: completeFromOrderData.transfer_amount,
+            transfer_received: completeFromOrderData.transfer_received,
             apply_change: completeFromOrderData.apply_change,
             change_uzs: completeFromOrderData.change_uzs,
             change_usd: completeFromOrderData.change_usd,
@@ -1910,6 +2025,11 @@ const Sales = () => {
           sellingPriceOverride: completeFromOrderData.selling_price,
         });
         if (!flow.ok) return;
+        const blocked = cfoGw.blockingMessage();
+        if (blocked) {
+          showNotification(blocked, 'error');
+          return;
+        }
         paymentPayload = {
           uzs: flow.requestData.uzs,
           usd: flow.requestData.usd,
@@ -1939,12 +2059,11 @@ const Sales = () => {
           ...(flow.requestData.apply_currency_conversion_difference
             ? { apply_currency_conversion_difference: true }
             : {}),
-          ...(flow.requestData.apply_credit
+          ...(flow.requestData.transfer_amount != null
             ? {
-              apply_credit: true,
-              credit_due_date: flow.requestData.credit_due_date,
-              ...(flow.requestData.credit_amount != null
-                ? { credit_amount: flow.requestData.credit_amount }
+              transfer_amount: flow.requestData.transfer_amount,
+              ...(flow.requestData.transfer_received
+                ? { transfer_received: true }
                 : {}),
             }
             : {}),
@@ -1991,6 +2110,12 @@ const Sales = () => {
         ...(paymentPayload.apply_currency_conversion_difference
           ? { apply_currency_conversion_difference: true }
           : {}),
+        ...(paymentPayload.transfer_amount != null
+          ? {
+            transfer_amount: paymentPayload.transfer_amount,
+            ...(paymentPayload.transfer_received ? { transfer_received: true } : {}),
+          }
+          : {}),
         ...(paymentPayload.change_uzs != null ? { change_uzs: paymentPayload.change_uzs } : {}),
         ...(paymentPayload.change_usd != null ? { change_usd: paymentPayload.change_usd } : {}),
         ...(cfoActiveLines.length > 0 ? {
@@ -2007,7 +2132,15 @@ const Sales = () => {
         }
       }
       
-      await api.post(`/sales/${completeFromOrderData.saleId}/complete_from_order/`, requestData);
+      // References only, never an amount: the server moves the slice from the cash leg to
+      // the card leg itself, from charges it made and recorded.
+      await api.post(
+        `/sales/${completeFromOrderData.saleId}/complete_from_order/`,
+        completeFromOrderData.sale_type === 'bought_from_shop'
+          ? withGatewayRefs(requestData, cfoGw.gatewayPayments)
+          : requestData,
+      );
+      cfoGw.reset();
       
       // If delivery sale, show dispatch form instead of closing
       if (completeFromOrderData.sale_type === 'delivery') {
@@ -2309,6 +2442,63 @@ const Sales = () => {
     )
   );
 
+  /**
+   * Naqd, Click, Payme, Humo and Uzcard on **Buyurtmadan sotuvni yakunlash**.
+   *
+   * Two hooks because there are two forms, and each settles a different thing: the single form
+   * one sale, the group form one basket whose lines share a `sale_group`. A charge is attached
+   * to whichever of those it was taken for, so the two must not share one hook — the group's
+   * window would otherwise offer the single sale's charges and the other way round.
+   *
+   * **The som the row divides is the som box less anything going to the bank by transfer.** The
+   * box itself keeps the sale's full figure, so a cashier entering a transfer never watches the
+   * amount due appear to change; `Naqd (so'm)` falls out as the remainder.
+   *
+   * Hooks, so they run on every render: both sit above every early return in this component.
+   */
+  const cfoSaleRow = sales.find((x) => x.id === completeFromOrderData.saleId) || null;
+  const cfoSc = (cfoSaleRow?.sale_currency || 'USD').toUpperCase();
+  const cfoUzsPosted = parseFloat(completeFromOrderData.now_uzs) || 0;
+  const cfoTransferSom = transferInSaleCurrency(
+    completeFromOrderData, cfoSc, cfoExchangeRate?.rate ?? null,
+  ).som;
+  const cfoGw = useGatewayMethods({
+    sale: cfoSaleRow,
+    uzsForSplit: Math.max(0, cfoUzsPosted - cfoTransferSom),
+    usdPosted: parseFloat(completeFromOrderData.now_usd) || 0,
+    t,
+    showNotification,
+  });
+
+  // The basket's som, summed across the lines, less each line's own transfer. One row for the
+  // whole group, because one card is presented once however many items are on it — the server
+  // consumes greedily under a lock, so no arithmetic here can disagree with it.
+  const cfoGroupSoum = useMemo(() => {
+    let uzs = 0;
+    let usd = 0;
+    for (const line of completeFromOrderGroupData.lines) {
+      const sc = (line.sale_currency || 'USD').toUpperCase();
+      const posted = parseFloat(line.uzs) || 0;
+      const som = transferInSaleCurrency(line, sc, cfoGroupExchangeRate?.rate ?? null).som;
+      uzs += Math.max(0, posted - som);
+      usd += parseFloat(line.usd) || 0;
+    }
+    return { uzs, usd };
+  }, [completeFromOrderGroupData.lines, cfoGroupExchangeRate]);
+
+  const cfoGroupFirstLine = completeFromOrderGroupData.lines[0] || null;
+  const cfoGroupSaleRow = cfoGroupFirstLine
+    ? sales.find((x) => x.id === cfoGroupFirstLine.saleId) || null
+    : null;
+  const cfoGroupGw = useGatewayMethods({
+    sale: cfoGroupSaleRow,
+    saleGroupId: cfoGroupSaleRow?.sale_group ?? null,
+    uzsForSplit: cfoGroupSoum.uzs,
+    usdPosted: cfoGroupSoum.usd,
+    t,
+    showNotification,
+  });
+
   /** Payment meta for a Complete-from-Order line — one shape for the single form and the group. */
   const cfoMetaFor = (saleRow, form, isGroupLine = false) =>
     computePaymentDifferenceMeta(
@@ -2319,6 +2509,11 @@ const Sales = () => {
         balance_shortfall_type: form.balance_shortfall_type,
         balance_shortfall_amount: form.balance_shortfall_amount,
         apply_currency_conversion_difference: form.apply_currency_conversion_difference,
+        // Without these the meta values the transfer at zero, so the gap it is meant to explain
+        // still reads as an unclassified shortfall and `transferNotWholeSom` never fires.
+        apply_transfer: form.apply_transfer,
+        transfer_amount: form.transfer_amount,
+        transfer_received: form.transfer_received,
         apply_change: form.apply_change,
         change_uzs: form.change_uzs,
         change_usd: form.change_usd,
@@ -2363,8 +2558,13 @@ const Sales = () => {
         thanks: t('receipt.thanks', { ns: 'sales' }),
         paidWith: t('receipt.paidWith', { ns: 'sales' }),
         changeGiven: t('receipt.changeGiven', { ns: 'sales' }),
+        // Som the bank still owes prints in its own block, so it needs its own wording and
+        // not a method name -- see `transferExpectedMarkup`.
+        transferExpectedTitle: t('receipt.transferExpectedTitle', { ns: 'sales' }),
+        transferExpectedHint: t('receipt.transferExpectedHint', { ns: 'sales' }),
         methods: {
           cash: t('receipt.methodCash', { ns: 'sales' }),
+          transfer: t('receipt.methodTransfer', { ns: 'sales' }),
           click: t('receipt.methodClick', { ns: 'sales' }),
           payme: t('receipt.methodPayme', { ns: 'sales' }),
           card: t('receipt.methodCard', { ns: 'sales' }),
@@ -2999,6 +3199,34 @@ const Sales = () => {
                 );
               })()}
               {(() => {
+                // Perechisleniye — **above** the shortfall panel and not inside it. That panel
+                // only appears once money has been typed and come up short; the commonest
+                // transfer sale types nothing at all, so a box living in there could never be
+                // reached. Ticking it is what creates the gap the panel then explains.
+                if (completeFromOrderData.sale_type !== 'bought_from_shop') return null;
+                const saleRow = sales.find((s) => s.id === completeFromOrderData.saleId);
+                if (!saleRow) return null;
+                if (!transferAvailableFor({
+                  sale: saleRow, cbuRate: cfoExchangeRate?.rate ?? null,
+                })) return null;
+                return (
+                  <TransferClassificationFields
+                    form={completeFromOrderData}
+                    setForm={setCompleteFromOrderData}
+                    meta={cfoMetaFor(saleRow, completeFromOrderData)}
+                    t={t}
+                    saleCurrency={saleRow.sale_currency}
+                  />
+                );
+              })()}
+              {completeFromOrderData.sale_type === 'bought_from_shop' && (
+                <PaymentMethodRow
+                  gw={cfoGw}
+                  usdPosted={parseFloat(completeFromOrderData.now_usd) || 0}
+                  t={t}
+                />
+              )}
+              {(() => {
                 // Paying less than due has to be explained here, or the gap silently becomes
                 // customer debt and never reaches the FX-difference report.
                 if (completeFromOrderData.sale_type !== 'bought_from_shop') return null;
@@ -3037,6 +3265,10 @@ const Sales = () => {
             </div>
           </BusyForm>
       </Modal>
+      {/* Outside the completion form on purpose: a form nested in a form is invalid
+          HTML, and the inner submit would bubble up and complete the sale instead of
+          charging the card. */}
+      <ClickChargeModal {...cfoGw.modalProps} />
 
       <Modal
         open={showCompleteFromOrderGroupForm}
@@ -3203,6 +3435,16 @@ const Sales = () => {
                 </tbody>
               </table>
             </div>
+            {/*
+              One row for the whole basket, not one per line. A customer presents a card once
+              however many items are on it, and the charge attaches to the `sale_group` the
+              lines share; the server then consumes it greedily under a lock, line by line, so
+              nothing here has to decide which line the money belongs to.
+            */}
+            {completeFromOrderGroupData.sale_type === 'bought_from_shop'
+              && completeFromOrderGroupData.lines.length > 0 && (
+              <PaymentMethodRow gw={cfoGroupGw} usdPosted={cfoGroupSoum.usd} t={t} />
+            )}
             {completeFromOrderGroupData.sale_type === 'bought_from_shop'
               && completeFromOrderGroupData.lines.map((line) => {
                 // Lines settle independently, so each one is classified — and given change —
@@ -3224,7 +3466,15 @@ const Sales = () => {
                 const showChange = !!line.apply_change
                   || (meta.requiredChange != null && meta.requiredChange > tol);
                 const showShortfall = isUnderpaidMeta(meta);
-                if (!showChange && !showShortfall) return null;
+                // Perechisleniye does not wait for a shortfall, and that is the whole reason
+                // this panel's own gate had to be widened: a line settled entirely by bank
+                // transfer has nothing typed and nothing short, so `showChange ||
+                // showShortfall` hid the one control it needed. The rate comes from the group's
+                // own CBU hook, because a dollar-priced line values its som against it.
+                const showTransfer = transferAvailableFor({
+                  sale: saleRow, cbuRate: cfoGroupExchangeRate?.rate ?? null,
+                });
+                if (!showChange && !showShortfall && !showTransfer) return null;
                 return (
                   <div
                     key={`cfo-group-shortfall-${line.saleId}`}
@@ -3237,6 +3487,15 @@ const Sales = () => {
                     <p style={{ margin: '0 0 8px', fontWeight: 600, fontSize: '0.9em' }}>
                       #{line.saleId} — {line.product_detail?.brand} {line.product_detail?.model}
                     </p>
+                    {showTransfer && (
+                      <TransferClassificationFields
+                        form={line}
+                        setForm={setLine}
+                        meta={meta}
+                        t={t}
+                        saleCurrency={saleRow.sale_currency}
+                      />
+                    )}
                     {showChange && (
                       <SaleChangeFields
                         form={line}
@@ -3269,6 +3528,10 @@ const Sales = () => {
             </div>
           </BusyForm>
       </Modal>
+      {/* Outside the completion form on purpose: a form nested in a form is invalid
+          HTML, and the inner submit would bubble up and complete the sale instead of
+          charging the card. */}
+      <ClickChargeModal {...cfoGroupGw.modalProps} />
 
       {completePaySale && shopDeliverySettlementRequiredForGroup(completePaySale) && (
         <SaleDeliverySettlementForm

@@ -107,7 +107,8 @@
     "transferReceivedNotPermitted": "Pul tushganini tasdiqlash huquqingiz yo'q. Keyin to'lanadi deb yozing yoki Admin yoki buxgalterga murojaat qiling.",
     "transferReceivedHint": "Bu pulni darhol bank hisobiga kiritadi. Faqat bank ko'chirmasida ko'rgan bo'lsangiz tanlang.",
     "transferReceivedConfirm": "{{customer}} tomonidan {{amount}} so'm bank hisobiga allaqachon tushganini tasdiqlaysizmi?\n\nPul darhol kiritiladi. Agar tushmagan bo'lsa, Keyin to'lanadi ni tanlang.",
-    "transferWholeSomOnly": "Perechisleniye faqat butun so'mda — tiyin bo'lmaydi."
+    "transferWholeSomOnly": "Perechisleniye faqat butun so'mda — tiyin bo'lmaydi.",
+    "errTransferAmount": "Perechisleniye summasini kiriting yoki Bank o'tkazmasi belgisini olib tashlang."
   },
   "cancelReserved": "Band qilishni bekor qilish",
   "fromOrder": "Buyurtmadan",
@@ -449,6 +450,7 @@
     "methodCash": "Naqd",
     "methodClick": "Click",
     "methodPayme": "Payme",
+    "methodTransfer": "Bank o'tkazmasi",
     "netTotal": "Sof jami",
     "paidWith": "To'lov usuli",
     "refundPending": "to'lov kutilmoqda",
@@ -459,6 +461,8 @@
     "shopName": "Immense Shop",
     "subtotal": "Oraliq jami",
     "thanks": "Xaridingiz uchun rahmat!",
+    "transferExpectedHint": "Bu summa hali bankka tushmagan.",
+    "transferExpectedTitle": "BANK O'TKAZMASI KUTILMOQDA",
     "total": "Jami"
   },
   "pos": {
@@ -714,6 +718,19 @@
     "rowTotal": "Jami",
     "breakdownHint": "{{cost}} so'm tannarx qaytib kelmaguncha foyda hisoblanmaydi — shuning uchun olingan pul qatori shu paytgacha nol, keyin tez o'sadi.",
     "fieldClosedReason": "Bu oy yopilgan — nega unga kiritilmoqda?",
-    "closedReasonHint": "Yozuv kechiktirilgan to'g'rilash sifatida shu sabab bilan saqlanadi."
+    "closedReasonHint": "Yozuv kechiktirilgan to'g'rilash sifatida shu sabab bilan saqlanadi.",
+    "tabReceive": "Qabul qilinadigan to'lovlar",
+    "tabPay": "To'lanadigan to'lovlar",
+    "payablesIntro": "Bank o'tkazmasi bilan to'lanishi belgilangan qarzlar. Hisob tanlanmagan qarzlar bu ro'yxatda ko'rinmaydi — ularni Debitor/kreditor sahifasida ko'ring.",
+    "payablesTableTitle": "To'lanadigan bank o'tkazmalari",
+    "payablesEmpty": "Hozircha bank o'tkazmasi bilan to'lash belgilangan qarz yo'q. Bu — qarz yo'q degani emas: hisob tanlanmagan qarzlar Debitor/kreditor sahifasida.",
+    "payablesTotal": "Jami",
+    "colPayableId": "Kreditor",
+    "colPayableFor": "Nima uchun",
+    "colPayableAmount": "Summa",
+    "colPayableAccount": "Hisob",
+    "colPayableOpened": "Ochilgan sana",
+    "errLoadPayables": "To'lanadigan to'lovlarni yuklash muvaffaqiyatsiz tugadi.",
+    "colPayableKind": "Turi"
   }
 }

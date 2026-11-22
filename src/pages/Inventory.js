@@ -22,6 +22,7 @@ import {
   useProductCategoryTypes,
 } from '../utils/productCategoryTypes';
 import AmountInput from '../components/AmountInput';
+import AccountSelect from '../components/AccountSelect';
 import FilterPanel from '../components/FilterPanel';
 import useCbuExchangeRate from '../hooks/useCbuExchangeRate';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
@@ -372,6 +373,31 @@ const Inventory = () => {
     return { usd, uzs };
   }, [formLines]);
 
+  /**
+   * Which account the basket's money leaves from, per currency.
+   *
+   * **Basket-level, not per line.** The money goes out in one movement however many rows
+   * there are, so asking once is what the buyer is actually doing; a picker on every row
+   * would invite five answers to one question. The server carries it down to each line and
+   * lets a line override, which is the shape `pay_order_group` already uses.
+   *
+   * Blank is a choice, not a missing value: the route the shop has always used, cash then
+   * card. Until 2026-11-21 it was the only route, so a machine or a delivery paid for by
+   * bank transfer had to be recorded as leaving the drawer.
+   */
+  const [payAccounts, setPayAccounts] = useState({ uzs: '', usd: '' });
+
+  /**
+   * Paying the supplier now, or owing them for it.
+   *
+   * **The money-out twin of the till's "Pul tushgan / Keyin to'lanadi".** Here the second option
+   * opens a *kreditor*, not a claim: money that has not arrived is something owed to the shop,
+   * money that has not left is something the shop owes. Basket-level like the account, because
+   * one delivery from one supplier is one debt and half a basket on credit is not a thing
+   * anybody means.
+   */
+  const [payNow, setPayNow] = useState(true);
+
   const updateLine = useCallback((key, patch) => {
     setFormLines((prev) =>
       prev.map((line) => (line.key === key ? { ...line, ...patch } : line)),
@@ -529,9 +555,18 @@ const Inventory = () => {
     try {
       // One request, whatever the number of lines. Sending them one at a time would let the
       // till run dry partway down the basket and leave half of it bought.
-      await api.post('/inventory/batch_create/', { items });
+      await api.post('/inventory/batch_create/', {
+        items,
+        // Named once for the basket. Left off entirely when blank, so a request that nobody
+        // touched is byte-identical to what this page sent before the picker existed.
+        ...(payAccounts.uzs ? { uzs_account: payAccounts.uzs } : {}),
+        ...(payAccounts.usd ? { usd_account: payAccounts.usd } : {}),
+        ...(payNow ? {} : { pay_immediately: false }),
+      });
       setShowForm(false);
       setFormLines([newFormLine()]);
+      setPayAccounts({ uzs: '', usd: '' });
+      setPayNow(true);
       fetchInventory();
       // The buy rewrites the product's selling price, its currency and its country, so the
       // cached catalogue is now stale — the next picker would offer the old figures.
@@ -923,6 +958,61 @@ const Inventory = () => {
                   uzs: money(basketCost.uzs, 'UZS'),
                 })}
               </p>
+            )}
+            {/*
+              Out of which account. Beside the basket total because that is where the money
+              question already is, and one picker per currency only once that currency has a
+              cost in it — a basket priced wholly in dollars is never asked which som account
+              paid for it. An account is currency-specific, so the two cannot be merged.
+            */}
+            {(basketCost.uzs > 0 || basketCost.usd > 0) && (
+              <div
+                className="form-grid"
+                style={{ margin: '0 0 12px', maxWidth: 560 }}
+              >
+                {basketCost.uzs > 0 && (
+                  <AccountSelect
+                    id="buy-stock-uzs-account"
+                    currency="UZS"
+                    value={payAccounts.uzs}
+                    onChange={(v) => setPayAccounts((prev) => ({ ...prev, uzs: v }))}
+                  />
+                )}
+                {basketCost.usd > 0 && (
+                  <AccountSelect
+                    id="buy-stock-usd-account"
+                    currency="USD"
+                    value={payAccounts.usd}
+                    onChange={(v) => setPayAccounts((prev) => ({ ...prev, usd: v }))}
+                  />
+                )}
+              </div>
+            )}
+            {(basketCost.uzs > 0 || basketCost.usd > 0) && (
+              <div className="form-group" style={{ margin: '0 0 12px', maxWidth: 560 }}>
+                <label>{t('form.payStatus')}</label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="stock-pay-status"
+                    checked={payNow}
+                    onChange={() => setPayNow(true)}
+                  />
+                  <span>{t('form.payStatusNow')}</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="radio"
+                    name="stock-pay-status"
+                    checked={!payNow}
+                    onChange={() => setPayNow(false)}
+                  />
+                  <span>{t('form.payStatusLater')}</span>
+                </label>
+                <small className="form-hint">
+                  {payNow ? t('form.payStatusNowHint') : t('form.payStatusLaterHint')}
+                </small>
+              </div>
             )}
             <div className="form-actions batch-sale-lines-actions">
               <button

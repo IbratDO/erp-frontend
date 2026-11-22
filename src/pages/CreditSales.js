@@ -909,7 +909,6 @@ export default function CreditSales() {
                   currency={(collectTarget.currency || 'USD').toUpperCase()}
                   value={collectForm.payment_account}
                   onChange={(v) => setCollectForm({ ...collectForm, payment_account: v })}
-                  label={t('account.label', { ns: 'common' })}
                   incoming
                 />
               )}

@@ -196,6 +196,8 @@
   "optional": "ixtiyoriy",
   "account": {
     "label": "Hisob",
+    "labelOutgoing": "Hisob (qaysi hisobdan)",
+    "labelIncoming": "Hisob (qaysi hisobga)",
     "auto": "Avtomatik (naqd, keyin karta)",
     "hint": "Pul aynan qaysi hisobdan chiqqanini tanlang.",
     "autoIncoming": "Avtomatik (naqd)",

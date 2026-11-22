@@ -16,6 +16,7 @@ import {
   paymentAmountInSaleCurrency,
 } from './saleCompletePayHelpers';
 import { formatDisplayAmount } from './currencyFormat';
+import { formatGrouped } from './paymentMethods';
 
 function cp(key, opts) {
   return i18n.t(`completePay.${key}`, { ns: 'sales', ...opts });
@@ -40,6 +41,7 @@ export async function runSalePaymentSubmitFlow({
   const usdT = parseFloat(paymentFormData.usd) || 0;
 
   const wantsCredit = !!paymentFormData.apply_credit;
+  const wantsTransfer = !!paymentFormData.apply_transfer;
 
   // A sale whose order advance already covers the whole price has nothing left to collect. The
   // customer paid weeks ago; the money is in the books as a customer advance, and completing the
@@ -53,9 +55,15 @@ export async function runSalePaymentSubmitFlow({
     remainingDue != null && !paymentHasShortfall(remainingDue, 0, sale?.sale_currency);
 
   // "Enter at least one amount" is the right rule everywhere money is still expected. It has now
-  // grown two exceptions — a sale taken wholly on credit, and one already paid in full up front —
-  // and both are cases where handing over nothing is the whole answer rather than a missing one.
-  if (uzsT + usdT === 0 && !wantsCredit && !nothingLeftToPay) {
+  // grown three exceptions — a sale taken wholly on credit, one settled wholly by bank transfer,
+  // and one already paid in full up front — and each is a case where handing over nothing is the
+  // whole answer rather than a missing one.
+  //
+  // **The transfer exception is the fifth layer this rule has been found in**, after the counter
+  // `update_status` gate, the from-order gate, the shortfall validator and the form's own
+  // `emptyIsTheAnswer`. The symptom is the same every time: the completion goes through with the
+  // transfer silently dropped and the sale recorded as paid in full.
+  if (uzsT + usdT === 0 && !wantsCredit && !wantsTransfer && !nothingLeftToPay) {
     showNotification?.(cp('errEnterPayment'), 'error');
     return { ok: false };
   }
@@ -181,9 +189,40 @@ export async function runSalePaymentSubmitFlow({
     effMeta = computePaymentDifferenceMeta(sale, effForm, cbuRate);
   }
 
+  // The transfer's own three refusals, before the generic one below — "these do not add up" is
+  // the wrong thing to say about an empty amount box or a rate that has not arrived.
+  if (wantsTransfer) {
+    if (!(parseFloat(paymentFormData.transfer_amount) > 0)) {
+      showNotification?.(cp('errTransferAmount'), 'error');
+      return { ok: false };
+    }
+    if (effMeta.transferNotWholeSom) {
+      showNotification?.(cp('transferWholeSomOnly'), 'error');
+      return { ok: false };
+    }
+    if (effMeta.transferNeedsRate) {
+      showNotification?.(exchangeRateError || cp('errCbuRate'), 'error');
+      return { ok: false };
+    }
+  }
+
   if (allowDiscount && effMeta.differenceNeedsClassification) {
     showNotification?.(cp('errShortfall'), 'error');
     return { ok: false };
+  }
+
+  // **"Pul tushgan" asks once, and names the customer and the sum rather than saying "are you
+  // sure".** Money entering the books on a cashier's word is the one thing in this flow that
+  // deserves the friction. Last of the checks on purpose: there is no point asking a cashier to
+  // affirm a figure the form is about to reject for another reason.
+  if (wantsTransfer && paymentFormData.transfer_received) {
+    const confirmed = window.confirm(
+      cp('transferReceivedConfirm', {
+        customer: sale?.customer_detail?.name || '',
+        amount: formatGrouped(parseFloat(paymentFormData.transfer_amount) || 0),
+      }),
+    );
+    if (!confirmed) return { ok: false };
   }
 
   const requestData = buildCompleteSaleRequest(effForm, effMeta, exchangeRate);

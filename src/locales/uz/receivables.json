@@ -95,7 +95,8 @@
     "footerDeposits": "Mijoz depozitlari (on-demand, hali sotilmagan)",
     "payDispatchFee": "Kuryer haqini to‘lash",
     "cancelDispatchFee": "Kuryer haqini bekor qilish",
-    "reimburseCourierChange": "Qaytarish"
+    "reimburseCourierChange": "Qaytarish",
+    "settleStockPurchase": "To'lash"
   },
   "saleTypes": {
     "bought_from_shop": "Do‘kon",
@@ -116,7 +117,10 @@
     "package": "Qadoq",
     "otherExpense": "Boshqa xarajat",
     "returnRefund": "Mijozga qaytarim",
-    "courierChange": "Kuryer qaytimi"
+    "courierChange": "Kuryer qaytimi",
+    "stock": "Ombor xaridi",
+    "fixedAsset": "Asosiy vosita",
+    "gatewayRefund": "Onlayn to'lov qaytimi"
   },
   "payableRefs": {
     "order": "Buyurtma #{{id}}",
@@ -124,7 +128,11 @@
     "packageHistory": "Tarix #{{id}}",
     "finance": "Moliya #{{id}}",
     "returnRefund": "Qaytarish #{{id}} (Sotuv #{{sale}})",
-    "courierChange": "Sotuv #{{sale}}"
+    "courierChange": "Sotuv #{{sale}}",
+    "stock": "Ombor #{{id}}",
+    "stockLine": "{{product}} x{{quantity}}",
+    "fixedAsset": "Vosita #{{id}}",
+    "gateway": "To'lov #{{id}}"
   },
   "payableContext": {
     "customerDeposit": "Talab bo‘yicha oldindan to‘lov — buyurtmadan sotganda yopiladi",
@@ -134,7 +142,8 @@
     "packagePurchase": "Qadoq xaridi",
     "returnRefund": "Qaytarilgan mahsulot uchun mijozga qarz",
     "courierChange": "Kuryer eshik oldida bergan qaytim",
-    "courierChangeNamed": "{{name}} — eshik oldida bergan qaytim"
+    "courierChangeNamed": "{{name}} — eshik oldida bergan qaytim",
+    "stockPurchase": "Ombor xaridi: {{product}} x{{quantity}}"
   },
   "notifications": {
     "amountRequired": "Yig‘ilgan summani kiriting (noldan katta).",
@@ -156,5 +165,10 @@
     "confirmSettleCustomer": "{{customer}} ning {{count}} ta qarzi to‘liq yopilsinmi? Jami: {{amount}}.",
     "settleCustomerDone": "{{customer}}: {{done}} ta qarz yopildi.",
     "settleCustomerPartial": "{{total}} tadan {{done}} tasi yopildi. Xatoliklar: {{errors}}"
+  },
+  "stockDebt": {
+    "title": "Ombor xaridi uchun to'lov",
+    "hint": "{{product}} uchun yetkazib beruvchiga to'lanadi. Pul qaysi hisobdan chiqsin?",
+    "confirm": "To'lash"
   }
 }

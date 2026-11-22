@@ -427,8 +427,13 @@ export default function Pos() {
         netTotal: tr('receipt.netTotal'),
         paidWith: tr('receipt.paidWith'),
         changeGiven: tr('receipt.changeGiven'),
+        // Som the bank still owes prints in its own block, so it needs its own wording and
+        // not a method name -- see `transferExpectedMarkup`.
+        transferExpectedTitle: tr('receipt.transferExpectedTitle'),
+        transferExpectedHint: tr('receipt.transferExpectedHint'),
         methods: {
           cash: tr('receipt.methodCash'),
+          transfer: tr('receipt.methodTransfer'),
           click: tr('receipt.methodClick'),
           payme: tr('receipt.methodPayme'),
           card: tr('receipt.methodCard'),

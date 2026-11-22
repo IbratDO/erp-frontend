@@ -56,7 +56,12 @@
     "addLine": "Add line",
     "lineNumber": "Line {{number}}",
     "basketCost": "Total out of the till for {{count}} line(s): {{uzs}} / {{usd}}",
-    "costCurrency": "Cost currency"
+    "costCurrency": "Cost currency",
+    "payStatus": "Payment status",
+    "payStatusNow": "Paid — the money leaves now",
+    "payStatusLater": "Pay later — opens a payable",
+    "payStatusNowHint": "The money is taken from the chosen account straight away.",
+    "payStatusLaterHint": "No money leaves now. The goods go on the shelf and the debt stands as a payable — settle it later on the Payables page."
   },
   "table": {
     "categoryType": "Category type",

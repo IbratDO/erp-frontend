@@ -15,6 +15,11 @@ import { accountsForCurrency } from '../utils/moneyAccounts';
  * what makes this component safe to drop into an existing form, because a user who ignores it
  * records exactly what they recorded before Phase 2 existed.
  *
+ * **The label and the hint are direction-aware and come for free.** `incoming` chooses between
+ * "which account did it leave" and "which account did it arrive in"; pass `label` or `hint` to
+ * override, or `hint={null}` to suppress the hint. A form that genuinely moves money both ways
+ * passes its own `label` — `account.label` is the direction-neutral fallback kept for it.
+ *
  * **Renders nothing when the currency has no accounts.** `accountsForCurrency('EUR')` is empty, so
  * a form asking about a currency the shop does not hold shows no picker instead of an empty
  * select that looks broken.
@@ -36,9 +41,23 @@ const AccountSelect = ({
   const options = accountsForCurrency(currency);
   if (!options.length) return null;
 
+  // **Direction-aware by default, so one field is not asked three different ways.** The owner's
+  // call of 2026-11-22: the label says which way the money is going, because "Hisob" alone
+  // leaves the reader to work it out from the form around it — and on a page with both an
+  // expense and an income form, that is the same word above two opposite questions.
+  //
+  // The hint is shown by default too. Before this, `hint` was optional and **no call site passed
+  // one**, so the only picker in the app that explained itself was the Finance page's hand-rolled
+  // copy. Passing `hint={null}` suppresses it where a form already says it in prose.
+  const resolvedLabel = label
+    || t(incoming ? 'account.labelIncoming' : 'account.labelOutgoing', { ns: 'common' });
+  const resolvedHint = hint === undefined
+    ? t(incoming ? 'account.hintIncoming' : 'account.hint', { ns: 'common' })
+    : hint;
+
   return (
     <div className="form-group">
-      <label htmlFor={id}>{label || t('account.label', { ns: 'common' })}</label>
+      <label htmlFor={id}>{resolvedLabel}</label>
       <select
         id={id}
         value={value || ''}
@@ -54,7 +73,7 @@ const AccountSelect = ({
           </option>
         ))}
       </select>
-      {hint ? <small className="form-hint">{hint}</small> : null}
+      {resolvedHint ? <small className="form-hint">{resolvedHint}</small> : null}
     </div>
   );
 };

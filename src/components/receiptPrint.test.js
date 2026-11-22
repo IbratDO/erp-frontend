@@ -39,8 +39,11 @@ const labels = {
   paidWith: "To'lov usuli",
   changeGiven: 'Qaytim',
   methods: {
-    cash: 'Naqd', click: 'Click', payme: 'Payme', card: 'Karta',
+    cash: 'Naqd', transfer: "Bank o'tkazmasi", click: 'Click', payme: 'Payme', card: 'Karta',
   },
+  // Not a method name: som the bank has not sent is a claim, and it prints in its own block.
+  transferExpectedTitle: "BANK O'TKAZMASI KUTILMOQDA",
+  transferExpectedHint: 'Bu summa hali bankka tushmagan.',
 };
 
 const receipt = (over = {}) => ({
@@ -394,6 +397,91 @@ describe('how the purchase was paid', () => {
     const html = buildReceiptHtml(
       receipt({ payments: [{ method: 'cash', currency: 'UZS', amount: '1' }] }),
       { ...labels, paidWith: '<script>x</script>' },
+    );
+    expect(html).not.toContain('<script>');
+  });
+});
+
+describe('a bank transfer', () => {
+  // The gap the payment block had since perechisleniye shipped. A transfer is not one of the four
+  // payment columns -- the claim lives beside them on `TransferSale` -- so a sale settled by wire
+  // printed a total with no account of where the money came from.
+  //
+  // **The rule these tests are here for:** som the bank has sent is a payment and prints under
+  // "To'lov usuli"; som it has not sent is a claim and prints after the total, as a nasiya debt
+  // does. Printing an unarrived wire as paid is the one error that matters on this paper, because
+  // the receipt would then say the purchase was settled while the shop is still waiting.
+
+  it('names the method for money the bank has sent', () => {
+    const html = buildReceiptHtml(
+      receipt({ payments: [{ method: 'transfer', currency: 'UZS', amount: '700000' }] }),
+      labels,
+    );
+    expect(html).toContain("Bank o'tkazmasi");
+    expect(html).toContain(labels.paidWith);
+    // Not folded into the card or gateway wording: no card and no provider was involved.
+    expect(html).not.toContain('Karta');
+    expect(html).not.toContain('Click');
+  });
+
+  it('prints som even on a dollar-priced sale', () => {
+    // A transfer claim is denominated in som whatever the goods were priced in, so the same chek
+    // carries a dollar line and a som line. Converting either would print a figure nobody handed
+    // over.
+    const html = buildReceiptHtml(
+      receipt({
+        currency: 'USD',
+        payments: [
+          { method: 'cash', currency: 'USD', amount: '40.00' },
+          { method: 'transfer', currency: 'UZS', amount: '1200000' },
+        ],
+      }),
+      labels,
+    );
+    expect(html).toContain('40.00 y.e');
+    expect(html).toMatch(/1[\s ,]?200[\s ,]?000/);
+  });
+
+  it('states what the bank still owes outside the paid block', () => {
+    const html = buildReceiptHtml(receipt({ transfer_expected: '700000' }), labels);
+    expect(html).toContain(labels.transferExpectedTitle);
+    expect(html).toMatch(/700[\s ,]?000/);
+    // Nothing has been paid, so there is no payment block at all for it to sit in.
+    expect(html).not.toContain(labels.paidWith);
+  });
+
+  it('tells the customer the money has not arrived', () => {
+    // The sentence is the point. Without it the figure reads as one more total.
+    const html = buildReceiptHtml(receipt({ transfer_expected: '700000' }), labels);
+    expect(html).toContain(labels.transferExpectedHint);
+  });
+
+  it('prints both halves when part of the wire has landed', () => {
+    const html = buildReceiptHtml(
+      receipt({
+        payments: [{ method: 'transfer', currency: 'UZS', amount: '400000' }],
+        transfer_expected: '600000',
+      }),
+      labels,
+    );
+    expect(html).toContain("Bank o'tkazmasi");
+    expect(html).toContain(labels.transferExpectedTitle);
+    expect(html).toMatch(/400[\s ,]?000/);
+    expect(html).toMatch(/600[\s ,]?000/);
+  });
+
+  it('draws nothing on a sale with no transfer', () => {
+    // Null, zero and absent all mean the same thing here, and an ordinary chek must be unchanged.
+    [{}, { transfer_expected: null }, { transfer_expected: '0' }].forEach((over) => {
+      expect(buildReceiptHtml(receipt(over), labels))
+        .not.toContain(labels.transferExpectedTitle);
+    });
+  });
+
+  it('escapes the wording of the expected block', () => {
+    const html = buildReceiptHtml(
+      receipt({ transfer_expected: '700000' }),
+      { ...labels, transferExpectedTitle: '<script>x</script>' },
     );
     expect(html).not.toContain('<script>');
   });

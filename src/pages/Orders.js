@@ -665,10 +665,20 @@ const Orders = () => {
   });
 
   const [showCargoGroupForm, setShowCargoGroupForm] = useState(false);
-  const [cargoGroupData, setCargoGroupData] = useState({ groupId: null, uzs: '', usd: '', weightTotal: '', lines: [] });
+  // One freight bill leaves one account however many lines it covers, so the picker is
+  // group-level. **An account is not a quantity** -- there is nothing to apportion, unlike the
+  // bill itself, which splits by weight.
+  const [cargoGroupData, setCargoGroupData] = useState({
+    groupId: null, uzs: '', usd: '', uzs_account: '', usd_account: '', weightTotal: '', lines: [],
+  });
 
   const [showPayOrderGroupForm, setShowPayOrderGroupForm] = useState(false);
-  const [payOrderGroupData, setPayOrderGroupData] = useState({ groupId: null, lines: [] });
+  // Same rule for the supplier bill: named once, used by every line. The server already
+  // accepted these two keys -- `pay_order_group` spreads them into each line -- and nothing
+  // on screen could send them until now.
+  const [payOrderGroupData, setPayOrderGroupData] = useState({
+    groupId: null, uzs_account: '', usd_account: '', lines: [],
+  });
 
   // Mark-as-received: the physical count happens here, so the quantity is captured per line
   // rather than assumed equal to what was ordered. `groupId` is set for a whole-shipment
@@ -748,13 +758,26 @@ const Orders = () => {
     }
   };
 
-  const getAvailableBalance = (currency) => cashBalanceTotalByCurrency(balances, currency);
+  /**
+   * What is available for a leg of a payment.
+   *
+   * **The account has to be passed in.** Without it this sums cash and card — the spendable
+   * buckets, the bank deliberately absent — so an order the bank could pay for twice over was
+   * refused by this page with the money in plain view on Pul balansi, and the user never
+   * reached the server's own account check. That was live from the day the Hisob pickers
+   * shipped: the pickers were added and the pre-flight beside them was not told about them.
+   *
+   * It is the same fault slice 7 found in the refund form. The rule is that a page checking
+   * affordability must look in the pocket the debit will actually open.
+   */
+  const getAvailableBalance = (currency, account = '') =>
+    cashBalanceTotalByCurrency(balances, currency, account);
 
   /** Skip client-side ledger check when balances could not be loaded (e.g. no cash.view). */
-  const ledgerHasFunds = (currency, required) => {
+  const ledgerHasFunds = (currency, required, account = '') => {
     if (!required || required <= 0) return true;
     if (!balancesLoaded) return true;
-    return getAvailableBalance(currency) >= required;
+    return getAvailableBalance(currency, account) >= required;
   };
 
   const fetchCustomers = async () => {
@@ -1412,7 +1435,9 @@ const Orders = () => {
 
   const closeCargoGroupForm = () => {
     setShowCargoGroupForm(false);
-    setCargoGroupData({ groupId: null, uzs: '', usd: '', weightTotal: '', lines: [] });
+    setCargoGroupData({
+      groupId: null, uzs: '', usd: '', uzs_account: '', usd_account: '', weightTotal: '', lines: [],
+    });
   };
 
   const closeReceiveForm = () => {
@@ -1422,7 +1447,7 @@ const Orders = () => {
 
   const closePayOrderGroupForm = () => {
     setShowPayOrderGroupForm(false);
-    setPayOrderGroupData({ groupId: null, lines: [] });
+    setPayOrderGroupData({ groupId: null, uzs_account: '', usd_account: '', lines: [] });
   };
 
   const closeCustomerForm = () => {
@@ -2029,10 +2054,14 @@ const Orders = () => {
         order_group: cargoGroupData.groupId,
         uzs: cargoGroupData.uzs === '' ? 0 : Number(cargoGroupData.uzs) || 0,
         usd: cargoGroupData.usd === '' ? 0 : Number(cargoGroupData.usd) || 0,
+        ...(cargoGroupData.uzs_account ? { uzs_account: cargoGroupData.uzs_account } : {}),
+        ...(cargoGroupData.usd_account ? { usd_account: cargoGroupData.usd_account } : {}),
         weights,
       });
       setShowCargoGroupForm(false);
-      setCargoGroupData({ groupId: null, uzs: '', usd: '', weightTotal: '', lines: [] });
+      setCargoGroupData({
+      groupId: null, uzs: '', usd: '', uzs_account: '', usd_account: '', weightTotal: '', lines: [],
+    });
       await fetchOrders();
       showNotification(t('notifications.statusUpdated'), 'success');
     } catch (error) {
@@ -2078,26 +2107,38 @@ const Orders = () => {
     }));
   };
 
+  /** What this bill comes to, per currency: the pickers and the ledger check share it. */
+  const payOrderGroupTotals = useMemo(() => {
+    let uzs = 0;
+    let usd = 0;
+    for (const l of payOrderGroupData.lines) {
+      uzs += parseFloat(l.uzs) || 0;
+      usd += parseFloat(l.usd) || 0;
+    }
+    return { uzs, usd };
+  }, [payOrderGroupData.lines]);
+
   const handlePayOrderGroupSubmit = async (e) => {
     e.preventDefault();
     try {
       await fetchBalances();
-      let totalUzs = 0;
-      let totalUsd = 0;
-      for (const l of payOrderGroupData.lines) {
-        totalUzs += parseFloat(l.uzs) || 0;
-        totalUsd += parseFloat(l.usd) || 0;
-      }
-      if (totalUzs > 0 && !ledgerHasFunds('UZS', totalUzs)) {
-        showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS'), totalUzs), 'error');
+      const { uzs: totalUzs, usd: totalUsd } = payOrderGroupTotals;
+      const grpUzsAcct = payOrderGroupData.uzs_account || '';
+      const grpUsdAcct = payOrderGroupData.usd_account || '';
+      if (totalUzs > 0 && !ledgerHasFunds('UZS', totalUzs, grpUzsAcct)) {
+        showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS', grpUzsAcct), totalUzs), 'error');
         return;
       }
-      if (totalUsd > 0 && !ledgerHasFunds('USD', totalUsd)) {
-        showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD'), totalUsd), 'error');
+      if (totalUsd > 0 && !ledgerHasFunds('USD', totalUsd, grpUsdAcct)) {
+        showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD', grpUsdAcct), totalUsd), 'error');
         return;
       }
       await api.post('/orders/pay_order_group/', {
         order_group: payOrderGroupData.groupId,
+        // Named once for the whole bill. Left off when blank, so a request nobody touched is
+        // byte-identical to what this form sent before the picker existed.
+        ...(grpUzsAcct ? { uzs_account: grpUzsAcct } : {}),
+        ...(grpUsdAcct ? { usd_account: grpUsdAcct } : {}),
         lines: payOrderGroupData.lines.map((l) => ({
           order_id: l.orderId,
           uzs: parseFloat(l.uzs) || 0,
@@ -2105,7 +2146,7 @@ const Orders = () => {
         })),
       });
       setShowPayOrderGroupForm(false);
-      setPayOrderGroupData({ groupId: null, lines: [] });
+      setPayOrderGroupData({ groupId: null, uzs_account: '', usd_account: '', lines: [] });
       await fetchOrders();
       showNotification(t('notifications.statusUpdated'), 'success');
     } catch (error) {
@@ -2156,12 +2197,14 @@ const Orders = () => {
           return;
         }
         await fetchBalances();
-        if (uzs > 0 && !ledgerHasFunds('UZS', uzs)) {
-          showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS'), uzs), 'error');
+        const payUzsAcct = paymentFormData.uzs_account || '';
+        const payUsdAcct = paymentFormData.usd_account || '';
+        if (uzs > 0 && !ledgerHasFunds('UZS', uzs, payUzsAcct)) {
+          showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS', payUzsAcct), uzs), 'error');
           return;
         }
-        if (usd > 0 && !ledgerHasFunds('USD', usd)) {
-          showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD'), usd), 'error');
+        if (usd > 0 && !ledgerHasFunds('USD', usd, payUsdAcct)) {
+          showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD', payUsdAcct), usd), 'error');
           return;
         }
         if (orderForPay) {
@@ -2220,12 +2263,14 @@ const Orders = () => {
           return;
         }
         await fetchBalances();
-        if (uzs > 0 && !ledgerHasFunds('UZS', uzs)) {
-          showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS'), uzs), 'error');
+        const createUzsAcct = paymentFormData.uzs_account || '';
+        const createUsdAcct = paymentFormData.usd_account || '';
+        if (uzs > 0 && !ledgerHasFunds('UZS', uzs, createUzsAcct)) {
+          showNotification(formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS', createUzsAcct), uzs), 'error');
           return;
         }
-        if (usd > 0 && !ledgerHasFunds('USD', usd)) {
-          showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD'), usd), 'error');
+        if (usd > 0 && !ledgerHasFunds('USD', usd, createUsdAcct)) {
+          showNotification(formatInsufficientLedgerMessage('USD', getAvailableBalance('USD', createUsdAcct), usd), 'error');
           return;
         }
       }
@@ -2273,16 +2318,18 @@ const Orders = () => {
       }
 
       await fetchBalances();
-      if (uzs > 0 && !ledgerHasFunds('UZS', uzs)) {
+      const cargoUzsAcct = cargoFormData.uzs_account || '';
+      const cargoUsdAcct = cargoFormData.usd_account || '';
+      if (uzs > 0 && !ledgerHasFunds('UZS', uzs, cargoUzsAcct)) {
         showNotification(
-          formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS'), uzs, { topUpSuffix: true }),
+          formatInsufficientLedgerMessage('UZS', getAvailableBalance('UZS', cargoUzsAcct), uzs, { topUpSuffix: true }),
           'error',
         );
         return;
       }
-      if (usd > 0 && !ledgerHasFunds('USD', usd)) {
+      if (usd > 0 && !ledgerHasFunds('USD', usd, cargoUsdAcct)) {
         showNotification(
-          formatInsufficientLedgerMessage('USD', getAvailableBalance('USD'), usd, { topUpSuffix: true }),
+          formatInsufficientLedgerMessage('USD', getAvailableBalance('USD', cargoUsdAcct), usd, { topUpSuffix: true }),
           'error',
         );
         return;
@@ -3361,6 +3408,17 @@ const Orders = () => {
                   onChange={(e) => setCargoGroupData({ ...cargoGroupData, uzs: e.target.value })}
                 />
               </div>
+              {/* Shown once an amount is typed, like the single cargo form's picker, so a
+                  cash freight payment looks exactly as it did. One bill leaves one pocket
+                  however many lines it covers — the weights split the bill, not the account. */}
+              {(parseFloat(cargoGroupData.uzs) || 0) > 0 && (
+                <AccountSelect
+                  id="pay-cargo-group-uzs-account"
+                  currency="UZS"
+                  value={cargoGroupData.uzs_account}
+                  onChange={(v) => setCargoGroupData({ ...cargoGroupData, uzs_account: v })}
+                />
+              )}
               <div className="form-group">
                 <label>{t('currency.usd', { ns: 'common' })}</label>
                 <AmountInput currency="USD"
@@ -3369,6 +3427,14 @@ const Orders = () => {
                   onChange={(e) => setCargoGroupData({ ...cargoGroupData, usd: e.target.value })}
                 />
               </div>
+              {(parseFloat(cargoGroupData.usd) || 0) > 0 && (
+                <AccountSelect
+                  id="pay-cargo-group-usd-account"
+                  currency="USD"
+                  value={cargoGroupData.usd_account}
+                  onChange={(v) => setCargoGroupData({ ...cargoGroupData, usd_account: v })}
+                />
+              )}
             </div>
             <p style={{ color: '#666', margin: '4px 0 8px', fontSize: '0.9em' }}>
               {t('batch.cargoWeightIntro', { ns: 'orders' })}
@@ -3680,6 +3746,33 @@ const Orders = () => {
                 </tbody>
               </table>
             </div>
+            {/*
+              Out of which account the whole bill is paid. Under the table rather than in it,
+              because **one bill leaves one pocket however many lines it has** -- a picker per
+              row would invite five answers to one question, and the server reads one pair of
+              keys for the request and carries them down. A currency is only asked about once
+              some line has an amount in it.
+            */}
+            {(payOrderGroupTotals.uzs > 0 || payOrderGroupTotals.usd > 0) && (
+              <div className="form-grid" style={{ margin: '0 0 12px', maxWidth: 560 }}>
+                {payOrderGroupTotals.uzs > 0 && (
+                  <AccountSelect
+                    id="pay-order-group-uzs-account"
+                    currency="UZS"
+                    value={payOrderGroupData.uzs_account}
+                    onChange={(v) => setPayOrderGroupData((prev) => ({ ...prev, uzs_account: v }))}
+                  />
+                )}
+                {payOrderGroupTotals.usd > 0 && (
+                  <AccountSelect
+                    id="pay-order-group-usd-account"
+                    currency="USD"
+                    value={payOrderGroupData.usd_account}
+                    onChange={(v) => setPayOrderGroupData((prev) => ({ ...prev, usd_account: v }))}
+                  />
+                )}
+              </div>
+            )}
             <div className="form-actions">
               <SubmitButton className="btn-primary">
                 {t('actions.payOrder', { ns: 'orders' })}

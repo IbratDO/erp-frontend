@@ -17,7 +17,8 @@ import './TablePage.css';
 import SortableTh from '../components/SortableTh';
 import { useClientTableSort } from '../utils/tableSort';
 import AmountInput from '../components/AmountInput';
-import { accountsForCurrency, accountAfterCurrencyChange } from '../utils/moneyAccounts';
+import AccountSelect from '../components/AccountSelect';
+import { accountAfterCurrencyChange } from '../utils/moneyAccounts';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
@@ -169,16 +170,6 @@ const Finance = () => {
     notes: '',
     pay_immediately: true,
   });
-
-  /**
-   * The account rows for a currency, labelled from the `moneyBalance` namespace so an account is
-   * called the same thing here as on Pul balansi.
-   */
-  const accountOptions = (currency) =>
-    accountsForCurrency(currency).map((b) => ({
-      value: b.value,
-      label: t(b.labelKey, { ns: 'moneyBalance' }),
-    }));
 
   const expenseTargetOptions = useMemo(
     () => EXPENSE_TARGET_VALUES.map((value) => ({ value, label: t(`targets.${value}`) })),
@@ -476,23 +467,18 @@ const Finance = () => {
                   <option value="UZS">{uzsLabel}</option>
                 </select>
               </div>
-              <div className="form-group">
-                <label>{t('expenseForm.account')}</label>
-                <select
-                  value={expenseFormData.payment_account}
-                  onChange={(e) =>
-                    setExpenseFormData({ ...expenseFormData, payment_account: e.target.value })
-                  }
-                >
-                  <option value="">{t('expenseForm.accountAuto')}</option>
-                  {accountOptions(expenseFormData.currency).map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <small className="form-hint">{t('expenseForm.accountHint')}</small>
-              </div>
+              {/* Was this page's own hand-rolled copy of the picker, with its own three locale
+                  keys. It was the only one in the app that explained itself, which is how the
+                  wording came to differ from the other six; now the shared component carries that
+                  wording and this page has no private strings for it. */}
+              <AccountSelect
+                id="expense-account"
+                currency={expenseFormData.currency}
+                value={expenseFormData.payment_account}
+                onChange={(v) =>
+                  setExpenseFormData({ ...expenseFormData, payment_account: v })
+                }
+              />
               <div className="form-group">
                 <label>{t('expenseForm.amount')}</label>
                 <AmountInput
@@ -589,23 +575,15 @@ const Finance = () => {
                   <option value="UZS">{uzsLabel}</option>
                 </select>
               </div>
-              <div className="form-group">
-                <label>{t('incomeForm.account')}</label>
-                <select
-                  value={incomeFormData.payment_account}
-                  onChange={(e) =>
-                    setIncomeFormData({ ...incomeFormData, payment_account: e.target.value })
-                  }
-                >
-                  <option value="">{t('incomeForm.accountAuto')}</option>
-                  {accountOptions(incomeFormData.currency).map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                <small className="form-hint">{t('incomeForm.accountHint')}</small>
-              </div>
+              <AccountSelect
+                id="income-account"
+                currency={incomeFormData.currency}
+                value={incomeFormData.payment_account}
+                onChange={(v) =>
+                  setIncomeFormData({ ...incomeFormData, payment_account: v })
+                }
+                incoming
+              />
               <div className="form-group">
                 <label>{t('incomeForm.amount')}</label>
                 <AmountInput

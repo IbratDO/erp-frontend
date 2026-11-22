@@ -107,7 +107,8 @@
     "transferReceivedNotPermitted": "You are not allowed to confirm that a transfer has already arrived. Record it as expected, or ask an Admin or the accountant.",
     "transferReceivedHint": "This books the money into the bank account straight away. Only choose it if you have seen it on the statement.",
     "transferReceivedConfirm": "Confirm that {{amount}} som has already reached the bank account from {{customer}}?\n\nThis books the money immediately. If it has not arrived, choose Keyin to'lanadi instead.",
-    "transferWholeSomOnly": "Bank transfers are in whole som — no tiyin."
+    "transferWholeSomOnly": "Bank transfers are in whole som — no tiyin.",
+    "errTransferAmount": "Enter the bank transfer amount, or clear Bank transfer."
   },
   "cancelReserved": "Cancel reservation",
   "fromOrder": "From order",
@@ -449,6 +450,7 @@
     "methodCash": "Cash",
     "methodClick": "Click",
     "methodPayme": "Payme",
+    "methodTransfer": "Bank transfer",
     "netTotal": "Net total",
     "paidWith": "Paid with",
     "refundPending": "refund pending",
@@ -459,6 +461,8 @@
     "shopName": "Immense Shop",
     "subtotal": "Subtotal",
     "thanks": "Thank you for your purchase!",
+    "transferExpectedHint": "This amount has not reached the bank yet.",
+    "transferExpectedTitle": "BANK TRANSFER AWAITED",
     "total": "Total"
   },
   "pos": {
@@ -714,6 +718,19 @@
     "rowTotal": "Total",
     "breakdownHint": "Nothing counts as profit until the goods cost of {{cost}} som is back, so the received row reads zero until then and rises quickly after.",
     "fieldClosedReason": "This month is closed — why post into it?",
-    "closedReasonHint": "The entry is recorded as a late correction, with this reason."
+    "closedReasonHint": "The entry is recorded as a late correction, with this reason.",
+    "tabReceive": "Payments to receive",
+    "tabPay": "Payments to make",
+    "payablesIntro": "Debts the shop has said it will settle by bank transfer. A debt with no account named is not listed here — see it on Debitor / kreditor.",
+    "payablesTableTitle": "Bank transfers to send",
+    "payablesEmpty": "No debt is marked to be paid by bank transfer yet. That does not mean nothing is owed: debts with no account named are on Debitor / kreditor.",
+    "payablesTotal": "Total",
+    "colPayableId": "Payable",
+    "colPayableFor": "What for",
+    "colPayableAmount": "Amount",
+    "colPayableAccount": "Account",
+    "colPayableOpened": "Opened",
+    "errLoadPayables": "Could not load the payments to make.",
+    "colPayableKind": "Kind"
   }
 }

@@ -14,7 +14,9 @@
     "notes": "Notes",
     "payImmediately": "Pay immediately from cash (receive separately when the asset arrives)",
     "payNowReceiveLater": "Pay now (receive later)",
-    "createPurchaseOrder": "Create purchase order"
+    "createPurchaseOrder": "Create purchase order",
+    "currentValueHint": "Leave blank to use the purchase price.",
+    "currentValueZero": "⚠️ You entered 0 — the asset will be carried at nothing. Paying for it would take money out of the till with nothing on the balance sheet to show for it. Leave it blank, or enter what it is worth."
   },
   "categories": {
     "vehicle": "Vehicle",
@@ -47,7 +49,12 @@
     "sellTitle": "Sell asset — {{name}}",
     "title": "Payment",
     "usdPayment": "USD payment",
-    "uzsPayment": "UZS payment"
+    "uzsPayment": "UZS payment",
+    "arrivalLabel": "Money status",
+    "arrivalReceived": "Received — the money is already in the account",
+    "arrivalExpected": "To be paid later — the money is expected",
+    "arrivalReceivedHint": "The money is credited to the chosen account straight away.",
+    "arrivalExpectedHint": "No money moves now. The asset leaves the books and the payment stands as an asset — mark it received when the money arrives."
   },
   "table": {
     "name": "Name",
@@ -61,7 +68,9 @@
     "noRows": "No fixed assets",
     "payableOnCredit": "Payable (on credit)",
     "paid": "Paid",
-    "sold": "Sold: {{amount}} {{currency}}"
+    "sold": "Sold: {{amount}} {{currency}}",
+    "proceedsWaiting": "Payment expected",
+    "proceedsConfirm": "Mark received"
   },
   "actions": {
     "pay": "Pay",
@@ -117,5 +126,10 @@
     "whatHappens": "What happens",
     "willAdd": "Will be added",
     "willSkip": "Will be skipped"
+  },
+  "proceeds": {
+    "title": "Record the sale proceeds",
+    "body": "{{name}} was sold for {{amount}} {{currency}}. Which account did the money arrive in?",
+    "confirm": "Confirm"
   }
 }

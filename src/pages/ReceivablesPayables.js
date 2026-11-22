@@ -14,6 +14,12 @@ import { dateOnlyToLocalDate, formatAppDate, formatAppDateTime } from '../utils/
 import './TablePage.css';
 import SortableTh from '../components/SortableTh';
 import { useClientTableSort } from '../utils/tableSort';
+import {
+  PAYABLE_KIND_LABEL_KEYS,
+  isCustomerDepositPayable,
+  payableKindCode,
+  payableReference,
+} from '../utils/payableKinds';
 import { usePermissions } from '../hooks/usePermissions';
 import AmountInput from '../components/AmountInput';
 import AccountSelect from '../components/AccountSelect';
@@ -51,9 +57,6 @@ function payableCustomerName(p) {
   return '—';
 }
 
-function isCustomerDepositPayable(p) {
-  return p?.record_kind === 'customer_deposit';
-}
 
 /** Open Kreditorlik: supplier/courier AP (pending) plus customer prepayments (prepaid). */
 function isOpenPayable(p) {
@@ -61,64 +64,60 @@ function isOpenPayable(p) {
 }
 
 /** Stable code for a payable's type — what the Kreditorlik turi filter and the sort agree on.
- *  Deliberately the same order of checks as `payableKind` below, which renders the label. */
-export function payableKindCode(p) {
-  if (isCustomerDepositPayable(p)) return 'customerdeposit';
-  if (p.order) return 'supplier';
-  if (p.dispatch) return 'dispatch';
-  if (p.package_history) return 'package';
-  if (p.return_refund) return 'returnrefund';
-  if (p.delivery_change_sale) return 'courierchange';
-  if (p.finance_record) return 'finance';
-  return '';
-}
+ *
+ *  **Re-exported from `utils/payableKinds`, which Billing's "To'lanadigan to'lovlar" tab reads
+ *  too.** Kept under this name so this page's sort accessor, its filter and its tests are
+ *  untouched. The shared version knows nine links where the copy that lived here knew seven — a
+ *  stock debt, an unpaid fixed asset and a gateway's money owed back all coded as `''`. Nothing
+ *  codes all read as `''`, so those rows could not be named and could not be filtered for.
+ *  **Both halves were fixed on the owner's instruction, 2026-11-22:** the three codes are in
+ *  `PAYABLE_KIND_OPTIONS` below and `payableKind` reads the shared label keys, so a stock debt,
+ *  an unpaid asset and a gateway's money owed back are selectable *and* named. Before that they
+ *  showed "—" in the Turi column and answered no filter — a row visible but unclassifiable. */
+export { payableKindCode };
 
+/**
+ * The Kreditorlik turi filter's options.
+ *
+ * **Every code `payableKindCode` can return is here**, which it was not until 2026-11-22: stock,
+ * fixedasset and gateway were missing, so those rows answered no selection at all. The pairing is
+ * asserted by `payableKinds.test.js` against the shared label keys rather than against this list,
+ * so a tenth link added to `Payable` cannot reach the page without an option and a word.
+ *
+ * Ordered by what each resembles rather than appended at the end: the three supplier-side debts
+ * sit together, then the two owed back to a customer, then the odds and ends.
+ */
 export const PAYABLE_KIND_OPTIONS = [
   { value: 'supplier', labelKey: 'payableKinds.supplier' },
-  { value: 'dispatch', labelKey: 'payableKinds.dispatch' },
+  { value: 'stock', labelKey: 'payableKinds.stock' },
   { value: 'package', labelKey: 'payableKinds.package' },
+  { value: 'dispatch', labelKey: 'payableKinds.dispatch' },
   { value: 'returnrefund', labelKey: 'payableKinds.returnRefund' },
-  { value: 'courierchange', labelKey: 'payableKinds.courierChange' },
-  { value: 'finance', labelKey: 'payableKinds.otherExpense' },
+  { value: 'gateway', labelKey: 'payableKinds.gatewayRefund' },
   { value: 'customerdeposit', labelKey: 'payableKinds.customerDeposit' },
+  { value: 'courierchange', labelKey: 'payableKinds.courierChange' },
+  { value: 'fixedasset', labelKey: 'payableKinds.fixedAsset' },
+  { value: 'finance', labelKey: 'payableKinds.otherExpense' },
 ];
 
+/**
+ * The Turi and the reference for one row, as `{ kind, ref }`.
+ *
+ * **Both halves come from `utils/payableKinds` now**, which is the whole point: this function
+ * used to carry its own seven-branch ladder beside `payableKindCode`'s, and the two drifted
+ * exactly as two copies do — a stock debt, an unpaid fixed asset and a gateway's money owed back
+ * were in neither, so those rows printed "—" in the Turi column while sitting in the table with
+ * a real amount against them. A row somebody has to pay, that the page cannot name, is the one
+ * outcome this table must not produce.
+ *
+ * The shape is kept (`{ kind, ref }`) so the JSX below is untouched.
+ */
 function payableKind(p, t) {
-  if (isCustomerDepositPayable(p)) {
-    return {
-      kind: t('payableKinds.customerDeposit'),
-      ref: t('payableRefs.order', { id: p.order_detail?.id || p.order || '—' }),
-    };
-  }
-  if (p.order) return { kind: t('payableKinds.supplier'), ref: t('payableRefs.order', { id: p.order }) };
-  if (p.dispatch) {
-    return {
-      kind: t('payableKinds.dispatch'),
-      ref: t('payableRefs.dispatch', { dispatch: p.dispatch, sale: p.dispatch_detail?.sale || '—' }),
-    };
-  }
-  if (p.package_history) {
-    return { kind: t('payableKinds.package'), ref: t('payableRefs.packageHistory', { id: p.package_history }) };
-  }
-  if (p.return_refund) {
-    return {
-      kind: t('payableKinds.returnRefund'),
-      ref: t('payableRefs.returnRefund', {
-        id: p.return_refund,
-        sale: p.return_refund_detail?.sale_id || '—',
-      }),
-    };
-  }
-  if (p.delivery_change_sale) {
-    return {
-      kind: t('payableKinds.courierChange'),
-      ref: t('payableRefs.courierChange', { sale: p.delivery_change_sale }),
-    };
-  }
-  if (p.finance_record) {
-    return { kind: t('payableKinds.otherExpense'), ref: t('payableRefs.finance', { id: p.finance_record }) };
-  }
-  return { kind: '—', ref: '—' };
+  const key = PAYABLE_KIND_LABEL_KEYS[payableKindCode(p)];
+  return {
+    kind: key ? t(key) : '—',
+    ref: payableReference(p, t),
+  };
 }
 
 function formatMoneyAmount(amount, currency) {
@@ -288,6 +287,12 @@ function payableContext(p, tr) {
     const pkgType = p.package_history_detail.package_detail.package_type;
     return pkgType ? tr('payableContext.packageType', { type: pkgType }) : tr('payableContext.packagePurchase');
   }
+  if (p.inventory_batch_detail) {
+    return tr('payableContext.stockPurchase', {
+      product: p.inventory_batch_detail.product,
+      quantity: p.inventory_batch_detail.quantity,
+    });
+  }
   if (p.return_refund) return tr('payableContext.returnRefund');
   if (p.delivery_change_sale) {
     const name = p.delivery_change_detail?.courier_name;
@@ -378,6 +383,39 @@ const ReceivablesPayables = () => {
   const [receivables, setReceivables] = useState([]);
   const [payables, setPayables] = useState([]);
   const [loading, setLoading] = useState(true);
+  /**
+   * Paying a supplier for stock taken on credit on the Ombor page.
+   *
+   * **Each payable kind has its own settlement door** — an order's is on the Orders page, a
+   * package's on its own, a fixed asset's is To'lash — because each unwinds something different.
+   * This is the stock layer's, and it asks the one question the others ask: out of which account.
+   */
+  const [stockDebtTarget, setStockDebtTarget] = useState(null);
+  const [stockDebtAccounts, setStockDebtAccounts] = useState({ uzs: '', usd: '' });
+
+  const openStockDebt = (payable) => {
+    setStockDebtTarget(payable);
+    setStockDebtAccounts({ uzs: '', usd: '' });
+  };
+
+  const settleStockDebt = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/payables/${stockDebtTarget.id}/settle_stock_purchase/`, {
+        ...(stockDebtAccounts.uzs ? { uzs_account: stockDebtAccounts.uzs } : {}),
+        ...(stockDebtAccounts.usd ? { usd_account: stockDebtAccounts.usd } : {}),
+      });
+      setStockDebtTarget(null);
+      fetchPayables();
+    } catch (err) {
+      alert(
+        err.response?.data?.error
+          || err.response?.data?.detail
+          || t('notifications.saveFailed'),
+      );
+    }
+  };
+
   const [collectTarget, setCollectTarget] = useState(null);
   const [collectForm, setCollectForm] = useState({
     amount: '',
@@ -1071,6 +1109,53 @@ const ReceivablesPayables = () => {
           {/* Guarded, not just `open={...}`: JSX children are built before Modal ever runs,
               so a body that reads the target crashes the page the moment there is no target.
               `open` alone decides what is shown; only the guard decides what is built. */}
+          {stockDebtTarget && (
+            <Modal
+              open
+              onClose={() => setStockDebtTarget(null)}
+              closeLabel={t('actions.close', { ns: 'common' })}
+              closeOnBackdrop={false}
+              title={t('stockDebt.title')}
+            >
+              <p style={{ color: '#666', marginBottom: '12px', fontSize: '0.92rem' }}>
+                {t('stockDebt.hint', {
+                  product: stockDebtTarget.inventory_batch_detail?.product || '',
+                })}
+              </p>
+              <BusyForm onSubmit={settleStockDebt}>
+                {/* One picker per currency, and only for a currency this debt is actually in:
+                    a purchase priced wholly in som is never asked which dollar account pays. */}
+                {parseFloat(stockDebtTarget.amount_uzs) > 0 && (
+                  <AccountSelect
+                    id="stock-debt-uzs-account"
+                    currency="UZS"
+                    value={stockDebtAccounts.uzs}
+                    onChange={(v) => setStockDebtAccounts((prev) => ({ ...prev, uzs: v }))}
+                  />
+                )}
+                {parseFloat(stockDebtTarget.amount_usd) > 0 && (
+                  <AccountSelect
+                    id="stock-debt-usd-account"
+                    currency="USD"
+                    value={stockDebtAccounts.usd}
+                    onChange={(v) => setStockDebtAccounts((prev) => ({ ...prev, usd: v }))}
+                  />
+                )}
+                <div className="form-actions">
+                  <SubmitButton className="btn-primary">
+                    {t('stockDebt.confirm')}
+                  </SubmitButton>
+                  <button
+                    type="button"
+                    className="btn-edit"
+                    onClick={() => setStockDebtTarget(null)}
+                  >
+                    {t('actions.cancel', { ns: 'common' })}
+                  </button>
+                </div>
+              </BusyForm>
+            </Modal>
+          )}
           {collectTarget && canCollect && (
             <Modal
               open
@@ -1118,8 +1203,7 @@ const ReceivablesPayables = () => {
                         || collectTarget.sale_detail?.sale_currency || 'USD').toUpperCase()}
                       value={collectForm.payment_account}
                       onChange={(v) => setCollectForm({ ...collectForm, payment_account: v })}
-                      label={t('account.label', { ns: 'common' })}
-                      incoming
+                          incoming
                     />
                   )}
                   <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -1321,7 +1405,15 @@ const ReceivablesPayables = () => {
                           : '—'}
                       </td>
                       <td>
-                        {isDeposit && canRefundDeposit ? (
+                        {payable.inventory_batch_detail && payable.status === 'pending' ? (
+                          <ActionButton
+                            type="button"
+                            className="btn-edit"
+                            onClick={() => openStockDebt(payable)}
+                          >
+                            {t('payablesTable.settleStockPurchase')}
+                          </ActionButton>
+                        ) : isDeposit && canRefundDeposit ? (
                           <ActionButton
                             type="button"
                             className="btn-edit"

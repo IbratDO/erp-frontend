@@ -10,6 +10,7 @@ import './TablePage.css';
 import AmountInput from '../components/AmountInput';
 import { accountsForCurrency, accountAfterCurrencyChange } from '../utils/moneyAccounts';
 import FormSearchableSelect from '../components/FormSearchableSelect';
+import AccountSelect from '../components/AccountSelect';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 
 /** Types that name an owner and move that owner's share — mirrors
@@ -32,6 +33,10 @@ const Equity = () => {
     currency: 'USD',
     balance_type: 'usd_cash',
     notes: '',
+    // Has the money actually moved? The same question the till asks on a bank transfer, in the
+    // same two options, because it is the same question. True is the default and is what every
+    // entry made before 2026-11-22 means.
+    is_received: true,
   });
 
   /** The owner list is the names already used, so a new one needs no setup step —
@@ -59,6 +64,39 @@ const Equity = () => {
     fetchRows();
   }, []);
 
+  /**
+   * The pledge whose receipt is being recorded, and the account it actually landed in.
+   *
+   * **The account is asked again rather than taken from the pledge**, because the bucket chosen
+   * when the promise was made is a guess about the future: the owner may have said "into the
+   * till" and then paid into the bank. What the books need is where the money went, which is
+   * only knowable now. The server reads it the same way and falls back to the promised bucket.
+   */
+  const [receiveTarget, setReceiveTarget] = useState(null);
+  const [receiveAccount, setReceiveAccount] = useState('');
+
+  const openReceive = (row) => {
+    setReceiveTarget(row);
+    setReceiveAccount(row.balance_type || '');
+  };
+
+  const confirmReceive = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post(`/equity-transactions/${receiveTarget.id}/confirm_received/`, {
+        ...(receiveAccount ? { balance_type: receiveAccount } : {}),
+      });
+      setReceiveTarget(null);
+      fetchRows();
+    } catch (err) {
+      alert(
+        err.response?.data?.error
+          || err.response?.data?.detail
+          || t('notifications.saveFailed'),
+      );
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     // FormSearchableSelect is not a native input, so the browser's own `required` never
@@ -68,6 +106,8 @@ const Equity = () => {
       return;
     }
     try {
+      // `is_received` rides along in the spread. The server parses the string form too, so a
+      // browser that posts `"false"` is not read as a received payment.
       await api.post('/equity-transactions/', {
         ...form,
         amount: form.amount || 0,
@@ -80,6 +120,7 @@ const Equity = () => {
         currency: 'USD',
         balance_type: 'usd_cash',
         notes: '',
+        is_received: true,
       });
       fetchRows();
     } catch (err) {
@@ -184,6 +225,12 @@ const Equity = () => {
                       // A withdrawal is not attributed to an owner; drop anything already
                       // picked so switching type cannot smuggle a stale name through.
                       owner: OWNER_ATTRIBUTED_TYPES.includes(e.target.value) ? form.owner : '',
+                      // Only a contribution may be unreceived - money going out that has not
+                      // left is a payable, and the server refuses the flag on anything else.
+                      // Left behind, a `false` picked on a contribution would make a withdrawal
+                      // fail with a message about a field no longer on screen.
+                      is_received:
+                        e.target.value === 'contribution' ? form.is_received : true,
                     })
                   }
                 >
@@ -233,7 +280,22 @@ const Equity = () => {
                 </select>
               </div>
               <div className="form-group">
-                <label>{t('form.account')}</label>
+                {/*
+                  The same wording as every other account field, chosen by which way this
+                  transaction moves money: a contribution arrives, a withdrawal and a share
+                  reduction leave. This form keeps its own `<select>` rather than taking
+                  `AccountSelect`, because `EquityTransaction.balance_type` is **required** and
+                  the shared component always offers the blank "Avtomatik" row — capital always
+                  names where the money went, so there is no historical route to fall back to.
+                */}
+                <label>
+                  {t(
+                    form.equity_type === 'contribution'
+                      ? 'account.labelIncoming'
+                      : 'account.labelOutgoing',
+                    { ns: 'common' },
+                  )}
+                </label>
                 <select
                   value={form.balance_type}
                   onChange={(e) => setForm({ ...form, balance_type: e.target.value })}
@@ -255,6 +317,41 @@ const Equity = () => {
                   onChange={(e) => setForm({ ...form, amount: e.target.value })}
                 />
               </div>
+              {form.equity_type === 'contribution' && (
+                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                  <label>{t('form.arrivalLabel')}</label>
+                  {/*
+                    The same two options the till offers on a bank transfer, in the same order
+                    and with the same leading words, because it is the same question: has the
+                    money moved, or is it expected? The explanations differ because the contexts
+                    do - a transfer can only arrive in the bank, while capital may be handed
+                    over in cash.
+                  */}
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="equity-arrival"
+                      checked={form.is_received}
+                      onChange={() => setForm({ ...form, is_received: true })}
+                    />
+                    <span>{t('form.arrivalReceived')}</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                    <input
+                      type="radio"
+                      name="equity-arrival"
+                      checked={!form.is_received}
+                      onChange={() => setForm({ ...form, is_received: false })}
+                    />
+                    <span>{t('form.arrivalExpected')}</span>
+                  </label>
+                  <small className="form-hint">
+                    {form.is_received
+                      ? t('form.arrivalReceivedHint')
+                      : t('form.arrivalExpectedHint')}
+                  </small>
+                </div>
+              )}
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <label>{t('form.notes')}</label>
                 <textarea
@@ -271,6 +368,54 @@ const Equity = () => {
               </button>
             </div>
           </BusyForm>
+      </Modal>
+
+      {/*
+        Recording the arrival. Its own modal rather than an inline row editor, because the one
+        question it asks — which account the money actually landed in — is the question that
+        decides which bucket is credited, and a dropdown inside a table row is the shape people
+        change by accident while scrolling.
+      */}
+      <Modal
+        open={!!receiveTarget}
+        onClose={() => setReceiveTarget(null)}
+        title={t('receive.title')}
+        closeLabel={t('actions.close', { ns: 'common' })}
+        closeOnBackdrop={false}
+      >
+        {receiveTarget && (
+          <BusyForm onSubmit={confirmReceive}>
+            <p style={{ margin: '0 0 12px' }}>
+              {t('receive.body', {
+                owner: receiveTarget.owner || '—',
+                amount: formatAppNumber(receiveTarget.amount),
+                currency:
+                  receiveTarget.currency === 'UZS'
+                    ? uzsLabel
+                    : t('currency.usd', { ns: 'common' }),
+              })}
+            </p>
+            <AccountSelect
+              id="equity-receive-account"
+              currency={receiveTarget.currency}
+              value={receiveAccount}
+              onChange={setReceiveAccount}
+              incoming
+            />
+            <div className="form-actions">
+              <SubmitButton className="btn-primary">
+                {t('receive.confirm')}
+              </SubmitButton>
+              <button
+                type="button"
+                className="btn-edit"
+                onClick={() => setReceiveTarget(null)}
+              >
+                {t('actions.cancel', { ns: 'common' })}
+              </button>
+            </div>
+          </BusyForm>
+        )}
       </Modal>
 
       {/* Who holds what. Contributions add, share reductions subtract; withdrawals are
@@ -316,6 +461,7 @@ const Equity = () => {
               <th>{t('table.amount')}</th>
               <th>{t('table.currency')}</th>
               <th>{t('table.date')}</th>
+              <th>{t('table.arrival')}</th>
               <th>{t('table.notes')}</th>
               <th>{t('table.by')}</th>
             </tr>
@@ -323,7 +469,7 @@ const Equity = () => {
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ textAlign: 'center' }}>
+                <td colSpan={9} style={{ textAlign: 'center' }}>
                   {t('table.noRows')}
                 </td>
               </tr>
@@ -336,6 +482,36 @@ const Equity = () => {
                   <td>{formatAppNumber(r.amount)}</td>
                   <td>{r.currency === 'UZS' ? uzsLabel : t('currency.usd', { ns: 'common' })}</td>
                   <td>{formatAppDateTime(r.transaction_date)}</td>
+                  {/*
+                    Only a contribution can be waiting, so the other two types read as a dash
+                    rather than as "received" — which would suggest the question had been asked
+                    of them and answered.
+                  */}
+                  <td>
+                    {r.equity_type !== 'contribution' ? (
+                      '—'
+                    ) : r.is_received ? (
+                      <span className="status-badge status-completed">
+                        {t('table.arrivalIn')}
+                      </span>
+                    ) : (
+                      <>
+                        <span className="status-badge status-pending">
+                          {t('table.arrivalWaiting')}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            className="btn-edit"
+                            style={{ marginLeft: 8 }}
+                            onClick={() => openReceive(r)}
+                          >
+                            {t('table.arrivalConfirm')}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </td>
                   <td>{r.notes || '—'}</td>
                   <td>{r.created_by_username || '—'}</td>
                 </tr>

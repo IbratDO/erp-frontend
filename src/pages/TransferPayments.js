@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import AmountInput from '../components/AmountInput';
+import BillingPayablesTable from '../components/BillingPayablesTable';
 import FilterPanel from '../components/FilterPanel';
 import SortableTh from '../components/SortableTh';
 import TableDownloadButton from '../components/TableDownloadButton';
@@ -89,6 +90,20 @@ const TransferPayments = () => {
   const [message, setMessage] = useState('');
   const [busyId, setBusyId] = useState(0);
 
+  /**
+   * Which side of the bank the page is showing.
+   *
+   * **`receive` is the default, because it is what this page has always been.** The owner's split
+   * of 2026-11-22 added the money-out side beside it; opening on the new tab would move the page
+   * out from under everybody who uses it daily to read the statement.
+   *
+   * Local state and not a route: both tabs are the same permission (`transfer.view`) and the same
+   * question asked in two directions. The Online/Billing split above is a route precisely because
+   * those two are *different* permissions, and a tab strip cannot be a gate -- the note on the
+   * To'lovlar nazorati shell says so.
+   */
+  const [activeTab, setActiveTab] = useState('receive');
+
   // What the list is showing. `open` is the default, because a fully received record turns green
   // and offers nothing further, so it is only ever in the way.
   const [scope, setScope] = useState('open');
@@ -146,6 +161,27 @@ const TransferPayments = () => {
   const canRecord = hasPermission('transfer.record_payment');
   const canFix = hasPermission('transfer.correct');
   const canWaive = hasPermission('transfer.forgive');
+
+  /**
+   * Whether the money-out tab is offered at all.
+   *
+   * **The tab is only shown to somebody who can read its rows.** The page is reached on
+   * `transfer.view`; the rows come from `/payables/`, whose list falls through to the CRUD
+   * fallback and so to `payables.view`. Offered unconditionally, a reader holding the first and
+   * not the second presses the tab and is refused by it -- which is worse than not seeing it: an
+   * error says the shop's system is broken where a missing tab says this is not your job.
+   *
+   * It is a courtesy and not a gate -- the server refuses either way, and the note on the
+   * To'lovlar nazorati shell says a tab strip cannot be a gate. Same arrangement as that shell,
+   * which renders only the subtabs the reader may open.
+   *
+   * **The Buxgalter role was the case this was written for, and on 2026-11-22 the owner granted
+   * her `payables.view`** (migration **0176**), so she now sees both tabs. The check stays all the
+   * same: it is the general rule rather than a workaround for one role, and the next narrow role
+   * added without that code would otherwise get a tab that only errors. Note the grant needs its
+   * seeding migration to have run -- a code nothing has a row for is refused for everybody.
+   */
+  const canSeePayables = hasPermission('payables.view');
 
   // The write-off box, kept separate from the receipt form so neither can be submitted with the
   // other's text in it -- the same reasoning the Click page uses for its two boxes.
@@ -320,6 +356,41 @@ const TransferPayments = () => {
       <div className="page-header">
         <h1>{t('paymentsControl.tabTransfer')}</h1>
       </div>
+      {/*
+        The two sides of the bank, as subtabs -- the arrangement Debitor/Kreditor uses, which is
+        what the owner asked for. Classed rather than styled inline: this page was brought onto the
+        house patterns on 2026-11-09 and the Debitor/Kreditor strip it copies is the last hand-
+        rolled one left, so copying its inline styles would have reintroduced what that pass
+        removed. The two tones match it all the same -- green for money coming in, red for money
+        going out -- because somebody who knows that page should not have to learn this one.
+      */}
+      <div className="billing-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'receive'}
+          className={`billing-tab billing-tab--receive${activeTab === 'receive' ? ' billing-tab--active' : ''}`}
+          onClick={() => setActiveTab('receive')}
+        >
+          {t('transfers.tabReceive')}
+        </button>
+        {canSeePayables ? (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'pay'}
+          className={`billing-tab billing-tab--pay${activeTab === 'pay' ? ' billing-tab--active' : ''}`}
+          onClick={() => setActiveTab('pay')}
+        >
+          {t('transfers.tabPay')}
+        </button>
+        ) : null}
+      </div>
+
+      {activeTab === 'pay' && canSeePayables ? <BillingPayablesTable /> : null}
+
+      {activeTab === 'receive' || !canSeePayables ? (
+      <>
       <p className="page-intro">{t('transfers.intro')}</p>
 
       {/*
@@ -827,6 +898,8 @@ const TransferPayments = () => {
           </div>
         )}
       </div>
+      </>
+      ) : null}
     </div>
   );
 };

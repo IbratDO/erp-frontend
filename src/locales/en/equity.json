@@ -23,7 +23,12 @@
     "account": "Account",
     "accountHint": "The account the money actually arrived in or left from.",
     "amount": "Amount",
-    "notes": "Notes"
+    "notes": "Notes",
+    "arrivalLabel": "Money status",
+    "arrivalReceived": "Received — the money is already in the account",
+    "arrivalExpected": "To be paid later — the money is expected",
+    "arrivalReceivedHint": "The money is credited to the chosen account straight away.",
+    "arrivalExpectedHint": "No money moves now. The capital counts and the promise stands as an asset — mark it received when the money arrives."
   },
   "table": {
     "id": "ID",
@@ -34,7 +39,11 @@
     "date": "Date",
     "notes": "Notes",
     "by": "By",
-    "noRows": "No equity transactions yet"
+    "noRows": "No equity transactions yet",
+    "arrival": "Money status",
+    "arrivalIn": "Received",
+    "arrivalWaiting": "Expected",
+    "arrivalConfirm": "Mark received"
   },
   "types": {
     "contribution": "Contribution",
@@ -52,5 +61,10 @@
   },
   "history": {
     "title": "Transaction history"
+  },
+  "receive": {
+    "title": "Record a capital receipt",
+    "body": "{{owner}} promised {{amount}} {{currency}}. Which account did the money actually arrive in?",
+    "confirm": "Confirm"
   }
 }

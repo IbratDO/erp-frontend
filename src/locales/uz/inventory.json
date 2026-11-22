@@ -56,7 +56,12 @@
     "addLine": "Qator qo‘shish",
     "lineNumber": "{{number}}-qator",
     "basketCost": "{{count}} ta qator uchun kassadan jami: {{uzs}} / {{usd}}",
-    "costCurrency": "Tannarx valyutasi"
+    "costCurrency": "Tannarx valyutasi",
+    "payStatus": "To'lov holati",
+    "payStatusNow": "To'landi — pul hozir chiqadi",
+    "payStatusLater": "Keyin to'laymiz — kreditor ochiladi",
+    "payStatusNowHint": "Pul tanlangan hisobdan darhol yechiladi.",
+    "payStatusLaterHint": "Hozir pul chiqmaydi. Tovar omborga kiradi, qarz esa kreditor sifatida turadi — keyin Kreditorlik sahifasida to'laysiz."
   },
   "table": {
     "categoryType": "Kategoriya turi",
