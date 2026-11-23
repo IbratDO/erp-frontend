@@ -782,7 +782,7 @@ export default function CreditSales() {
               </div>
               <div className="form-group">
                 <label>{t('create.amountUzs')}</label>
-                <AmountInput currency="UZS"
+                <AmountInput wholeOnly currency="UZS"
                   placeholder="0"
                   value={createForm.amount_uzs}
                   disabled={createCcy === 'USD'}
@@ -859,7 +859,7 @@ export default function CreditSales() {
                 <>
                   <div className="form-group">
                     <label>{t('collect.amountUzs')}</label>
-                    <AmountInput currency="UZS"
+                    <AmountInput wholeOnly currency="UZS"
                       placeholder="0"
                       value={collectForm.amount_uzs}
                       disabled={(collectTarget.currency || 'USD').toUpperCase() !== 'UZS'}

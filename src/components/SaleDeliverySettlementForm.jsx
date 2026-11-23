@@ -76,7 +76,7 @@ function DeliveryPaymentAmountFields({ form, setForm, meta, t, disabled = false,
     <>
       <div className="form-group">
         <label>{t('currency.uzs', { ns: 'common' })}</label>
-        <AmountInput currency="UZS"
+        <AmountInput wholeOnly currency="UZS"
           placeholder="0"
           disabled={disabled}
           value={form.uzs ?? ''}
@@ -1534,7 +1534,7 @@ export default function SaleDeliverySettlementForm({
                   </div>
                   <div className="form-group">
                     <label>{t('deliverySettlement.step1TotalUzsLabel')}</label>
-                    <AmountInput currency="UZS"
+                    <AmountInput wholeOnly currency="UZS"
                       value={step1Total.uzs}
                       onChange={(e) => applyStep1Total({ ...step1Total, uzs: e.target.value })}
                     />
@@ -1803,7 +1803,7 @@ export default function SaleDeliverySettlementForm({
                   <div className="form-grid">
                     <div className="form-group">
                       <label>{t('currency.uzs', { ns: 'common' })}</label>
-                      <AmountInput currency="UZS"
+                      <AmountInput wholeOnly currency="UZS"
                         value={step2Combined.uzs}
                         onChange={(e) => setStep2Combined((prev) => ({ ...prev, uzs: e.target.value }))}
                       />
@@ -1987,7 +1987,7 @@ export default function SaleDeliverySettlementForm({
               <div className="form-grid">
                 <div className="form-group">
                   <label>{t('currency.uzs', { ns: 'common' })}</label>
-                  <AmountInput currency="UZS"
+                  <AmountInput wholeOnly currency="UZS"
                     value={step3Combined.uzs}
                     onChange={(e) => setStep3Combined((prev) => ({ ...prev, uzs: e.target.value }))}
                   />
@@ -2054,7 +2054,7 @@ export default function SaleDeliverySettlementForm({
                       </div>
                       <div className="form-group">
                         <label>{t('currency.uzs', { ns: 'common' })}</label>
-                        <AmountInput currency="UZS"
+                        <AmountInput wholeOnly currency="UZS"
                           value={pay.uzs}
                           onChange={(e) =>
                             setStep3PayByLine((prev) => ({ ...prev, [line.id]: { ...prev[line.id], uzs: e.target.value } }))

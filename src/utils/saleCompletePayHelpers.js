@@ -1197,10 +1197,29 @@ export function payableLegsAfterTransfer(form, saleCurrency, rate) {
   // rather than a guess coming off them -- `transferNeedsRate` blocks the form in that state, so
   // the untaken subtraction cannot reach the books.
   const spillInUsd = somSpill > 0 && transferRateUsable ? somSpill / transferRate : 0;
+  // Whether the som box holds a whole figure. Read from what was **typed**, not from the result
+  // of the subtraction: the question is whose fraction it is, and only the cashier's may survive
+  // to the server.
+  const wholeSomTyped = Number.isInteger(uzsTyped);
   return {
     // Whole som on the som side, cents on the dollar side -- the smallest thing anybody can hand
     // over in each. Never negative, for the reason given in `transferInSaleCurrency`.
-    uzs: Math.max(0, Math.round(uzsTyped - somOff)),
+    //
+    // ⚠️ **The rounding must not swallow a fraction the cashier actually typed.** This used to be
+    // a flat `Math.round(uzsTyped - somOff)`, and with no transfer `somOff` is zero -- so a som
+    // box holding **799 999.5** was sent as **800 000**. The sale completed, the server never saw
+    // the fraction, and the owner found sale #630 settled for a figure nobody had entered. The
+    // server's own refusal was working the whole time and could not fire, because what reached it
+    // was already whole: *a silent correction upstream makes a downstream gate unreachable.*
+    //
+    // So the rounding is kept for what it was for -- removing the dust a float subtraction leaves
+    // when both sides are whole, `800000 - 96000` style -- and skipped when the typed figure is
+    // not whole, which hands the fraction to the server to refuse. Reported 2026-11-22; the
+    // owner's instruction is that a fractional som is refused and the person retypes it, never
+    // rounded on their behalf.
+    uzs: wholeSomTyped
+      ? Math.max(0, Math.round(uzsTyped - somOff))
+      : Math.max(0, uzsTyped - somOff),
     usd: Math.max(0, Math.round((usdTyped - spillInUsd) * 100) / 100),
     // The wire the som box could not cover, and the dollars it would have to cross into. Handed
     // back rather than recomputed by the caller, because "did this transfer cross the currency

@@ -1681,7 +1681,7 @@ const Returns = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>{t('refundForm.uzsRefund')}</label>
-                <AmountInput currency="UZS" placeholder="0"
+                <AmountInput wholeOnly currency="UZS" placeholder="0"
                   value={refundFormData.uzs}
                   onChange={(e) => setRefundFormData({ ...refundFormData, uzs: e.target.value })} />
               </div>

@@ -706,7 +706,7 @@ const Packages = () => {
                 <>
                   <div className="form-group">
                     <label>{t('paymentForm.uzsPayment')}</label>
-                    <AmountInput currency="UZS"
+                    <AmountInput wholeOnly currency="UZS"
                       value={paymentFormData.payment_uzs}
                       onChange={(e) =>
                         setPaymentFormData({

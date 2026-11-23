@@ -536,7 +536,7 @@ const FixedAssets = () => {
               <div className="form-grid">
                 <div className="form-group">
                   <label>{t('payment.uzsPayment')}</label>
-                  <AmountInput currency="UZS"
+                  <AmountInput wholeOnly currency="UZS"
                     value={paymentForm.payment_uzs}
                     onChange={(e) =>
                       setPaymentForm({

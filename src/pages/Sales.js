@@ -3134,7 +3134,7 @@ const Sales = () => {
                   </div>
                   <div className="form-group">
                     <label>{t('currency.uzs', { ns: 'common' })}</label>
-                    <AmountInput currency="UZS" placeholder="0"
+                    <AmountInput wholeOnly currency="UZS" placeholder="0"
                       value={completeFromOrderData.now_uzs ?? ''}
                       onChange={(e) => setCompleteFromOrderData({ ...completeFromOrderData, now_uzs: e.target.value })} />
                   </div>
@@ -3416,7 +3416,7 @@ const Sales = () => {
                           is nothing to take here (see deliveryPaymentLater note above). */}
                       <td className="batch-sale-lines__td--num">
                         {completeFromOrderGroupData.sale_type === 'delivery' ? '—' : (
-                          <AmountInput currency="UZS"
+                          <AmountInput wholeOnly currency="UZS"
                             className="batch-sale-lines__control"
                             placeholder="0"
                             value={line.uzs ?? ''}
@@ -3577,7 +3577,7 @@ const Sales = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>{t('currency.uzs', { ns: 'common' })}</label>
-                <AmountInput currency="UZS" placeholder="0"
+                <AmountInput wholeOnly currency="UZS" placeholder="0"
                   value={sellReservedData.uzs ?? ''}
                   onChange={(e) => setSellReservedData({ ...sellReservedData, uzs: e.target.value })} />
               </div>

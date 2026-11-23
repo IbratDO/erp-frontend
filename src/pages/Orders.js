@@ -3072,7 +3072,7 @@ const Orders = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>{uzsLabel}</label>
-                <AmountInput currency="UZS" placeholder="0"
+                <AmountInput wholeOnly currency="UZS" placeholder="0"
                   value={paymentFormData.uzs}
                   onChange={(e) => setPaymentFormData({ ...paymentFormData, uzs: e.target.value })} />
               </div>
@@ -3243,7 +3243,7 @@ const Orders = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>{uzsLabel}</label>
-                <AmountInput currency="UZS"
+                <AmountInput wholeOnly currency="UZS"
                   placeholder="0"
                   value={cargoFormData.uzs}
                   onChange={(e) => setCargoFormData({ ...cargoFormData, uzs: e.target.value })}
@@ -3402,7 +3402,7 @@ const Orders = () => {
             <div className="form-grid">
               <div className="form-group">
                 <label>{uzsLabel}</label>
-                <AmountInput currency="UZS"
+                <AmountInput wholeOnly currency="UZS"
                   placeholder="0"
                   value={cargoGroupData.uzs}
                   onChange={(e) => setCargoGroupData({ ...cargoGroupData, uzs: e.target.value })}
@@ -3637,7 +3637,7 @@ const Orders = () => {
                               </label>
                               {line.refunded ? (
                                 <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                                  <AmountInput currency="UZS"
+                                  <AmountInput wholeOnly currency="UZS"
                                     className="batch-sale-lines__control"
                                     placeholder={t('batch.refundUzs', { ns: 'orders' })}
                                     value={line.refundUzs}
@@ -3728,7 +3728,7 @@ const Orders = () => {
                         )}
                       </td>
                       <td className="batch-sale-lines__td--num">
-                        <AmountInput currency="UZS"
+                        <AmountInput wholeOnly currency="UZS"
                           className="batch-sale-lines__control"
                           value={line.uzs ?? ''}
                           onChange={(e) => updatePayOrderGroupLine(line.orderId, 'uzs', e.target.value)}
