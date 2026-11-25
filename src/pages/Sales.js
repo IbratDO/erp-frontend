@@ -4,6 +4,7 @@ import ActionButton from '../components/ActionButton';
 import Modal, { WIDE } from '../components/Modal';
 import AmountInput from '../components/AmountInput';
 import api from '../utils/api';
+import cbuRateLabel from '../utils/cbuRateLabel';
 import apiGetAll from '../utils/fetchAllPages';
 import { getCachedProducts } from '../utils/catalogCache';
 import i18n from '../i18n';
@@ -362,13 +363,25 @@ function PackageLinesSelector({ lines, onChange, packages: pkgList }) {
   const fieldH = { padding: '10px', border: '1px solid #ddd', borderRadius: '5px', fontSize: '14px', boxSizing: 'border-box' };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: 0 }}>
       {lines.map((line, idx) => {
         const pkg = pkgList.find((p) => p.package_type === line.package_type);
         const isLow = pkg && pkg.quantity < line.quantity;
         const isLast = idx === lines.length - 1;
         return (
-          <div key={line.key} style={{ display: 'flex', gap: '6px', alignItems: 'stretch' }}>
+          /*
+            ⚠️ **Wraps rather than overflowing.** The quantity box and the button are both
+            `flexShrink: 0` and the button is `nowrap`, so the row has a hard minimum width. In a
+            table cell narrow enough -- the group completion form, where the browser squeezes this
+            column -- the button ran straight over the money box in the next column and sat on top
+            of the figure. The cell's `minWidth: 220px` does not save it, because a table will
+            take a column below its declared minimum when the row is wide.
+
+            Wrapping costs nothing when there is room (the row is unchanged) and drops the button
+            to a second line when there is not, which keeps every control reachable. Clipping with
+            `overflow: hidden` would have hidden the only way to add a second packaging type.
+          */
+          <div key={line.key} style={{ display: 'flex', gap: '6px', alignItems: 'stretch', flexWrap: 'wrap' }}>
             {/* Type */}
             <select
               value={line.package_type ?? ''}
@@ -3126,7 +3139,7 @@ const Sales = () => {
                       {t('completeFromOrder.paymentHint')}
                     </p>
                     {cfoExchangeRate?.label && (
-                      <p style={{ margin: '0 0 8px', color: '#4a5568', fontSize: '0.85em' }}>{cfoExchangeRate.label}</p>
+                      <p style={{ margin: '0 0 8px', color: '#4a5568', fontSize: '0.85em' }}>{cbuRateLabel(cfoExchangeRate, t)}</p>
                     )}
                     {cfoExchangeRateError && (
                       <p style={{ margin: '0 0 8px', color: '#b45309', fontSize: '0.85em' }}>{cfoExchangeRateError}</p>
@@ -3358,7 +3371,7 @@ const Sales = () => {
                   {t('completeFromOrder.paymentHint')}
                 </p>
                 {cfoGroupExchangeRate?.label && (
-                  <p style={{ margin: '0 0 8px', color: '#4a5568', fontSize: '0.85em' }}>{cfoGroupExchangeRate.label}</p>
+                  <p style={{ margin: '0 0 8px', color: '#4a5568', fontSize: '0.85em' }}>{cbuRateLabel(cfoGroupExchangeRate, t)}</p>
                 )}
                 {cfoGroupExchangeRateError && (
                   <p style={{ margin: '0 0 8px', color: '#b45309', fontSize: '0.85em' }}>{cfoGroupExchangeRateError}</p>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api from '../utils/api';
+import cbuRateLabel from '../utils/cbuRateLabel';
 import Modal from '../components/Modal';
 import useBarcodeScanner from '../hooks/useBarcodeScanner';
 import { beepError, beepOk, primeScanBeep } from '../utils/scanBeep';
@@ -1553,9 +1554,9 @@ const Returns = () => {
           <p style={{ color: '#666', marginBottom: '16px', fontSize: '0.9em' }}>
             {t('markRefundedModal.intro')}
           </p>
-          {exchangeRate?.label && (
+          {exchangeRate?.rate && (
             <p style={{ color: '#4a5568', marginBottom: '12px', fontSize: '0.85em' }}>
-              {exchangeRate.label}
+              {cbuRateLabel(exchangeRate, t)}
             </p>
           )}
           {exchangeRateError && (

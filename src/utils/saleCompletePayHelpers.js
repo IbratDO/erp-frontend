@@ -300,9 +300,8 @@ export function buildCrossCurrencyAdvanceConfirmMessage(validation, exchangeRate
   const { due, sc, otherCurrency, otherAmount } = validation;
   const dueLabel = formatAmountForCurrency(due, sc);
   const payLabel = formatAmountForCurrency(otherAmount, otherCurrency);
-  const rateLine = exchangeRate?.label
-    ? cp('confirmCbuRate', { label: exchangeRate.label })
-    : exchangeRate?.rate
+  // The server's `label` is English; `confirmCbuRateUsdUzs` is the translated one.
+  const rateLine = exchangeRate?.rate
       ? cp('confirmCbuRateUsdUzs', {
           rate: Number(exchangeRate.rate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
         })
@@ -341,8 +340,8 @@ export function buildSplitCurrencyConfirmMessage({
   exchangeRate,
 }) {
   const saleCurrency = (sc || sale?.sale_currency || 'USD').toUpperCase();
+  // The server's `label` is English; this is the translated line. See `cbuRateLabel`.
   const rateLabel =
-    exchangeRate?.label ||
     (cbuRate
       ? cp('confirmCbuRateUsdUzs', {
           rate: Number(cbuRate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
@@ -396,8 +395,10 @@ export function buildOverpayConfirmMessage(meta, exchangeRate) {
   return [
     cp('confirmOverpayTitle'),
     `${cp('confirmOverpayDue')} ${dueLabel} · ${cp('confirmOverpayEntered')} ${paidLabel} · ${cp('confirmOverpayExcess')} ${excessLabel}.`,
-    meta.splitCurrency && exchangeRate?.label
-      ? cp('confirmOverpayCbu', { label: exchangeRate.label })
+    meta.splitCurrency && exchangeRate?.rate
+      ? cp('confirmCbuRateUsdUzs', {
+        rate: Number(exchangeRate.rate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      })
       : null,
     cp('confirmOverpayBook'),
     cp('confirmContinue'),
@@ -414,8 +415,10 @@ export function buildAdditionalProfitConfirmMessage(meta, exchangeRate) {
   return [
     cp('confirmOverpayTitle'),
     `${cp('confirmOverpayDue')} ${dueLabel} · ${cp('confirmOverpayEntered')} ${paidLabel} · ${cp('confirmOverpayExcess')} ${excessLabel}.`,
-    meta.splitCurrency && exchangeRate?.label
-      ? cp('confirmOverpayCbu', { label: exchangeRate.label })
+    meta.splitCurrency && exchangeRate?.rate
+      ? cp('confirmCbuRateUsdUzs', {
+        rate: Number(exchangeRate.rate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      })
       : null,
     cp('confirmAdditionalProfitBook'),
     cp('confirmContinue'),
@@ -1343,16 +1346,70 @@ export function buildCompleteSaleRequest(paymentFormData, meta, exchangeRate) {
   return requestData;
 }
 
-/** Split one group payment across line items (remainder on last sale to avoid rounding drift). */
-export function buildGroupCompleteRequests(groupSales, paymentFormData, meta, exchangeRate) {
+/**
+ * What each line of a basket is paid, from one figure the customer handed over.
+ *
+ * Weighted by each line's **own remaining due** -- price less whatever advance it already carries
+ * -- and the last line takes the remainder, so the shares add back to the typed figure exactly
+ * and there is no rounding dust to explain. Som is rounded to the som, dollars to the cent: the
+ * smallest thing anybody can actually hand over in each.
+ *
+ * **Extracted so the till can show the answer.** `buildGroupCompleteRequests` has always split
+ * the payment this way, but only on the way out -- the cashier typed one number and never saw
+ * what each item was charged, and the server received per-line figures nobody had read. The group
+ * form now fills a box per line from this function and sends those boxes back through it, so what
+ * is on the screen is what is posted. The owner asked for that on 2026-11-25, after noticing that
+ * Buyurtmadan asks per line and the till does not.
+ *
+ * Returns `[{ uzs, usd }, ...]` as numbers, one per sale, in the order given.
+ */
+export function splitGroupPaymentByDue(groupSales, uzsIn, usdIn, cbuRate) {
+  if (!groupSales?.length) return [];
+  const dues = groupSales.map((sale) => computeAdvanceRemainingDue(sale, null, cbuRate) || 0);
+  const totalDue = dues.reduce((sum, d) => sum + d, 0);
+  let uzsLeft = uzsIn;
+  let usdLeft = usdIn;
+  return groupSales.map((sale, idx) => {
+    const isLast = idx === groupSales.length - 1;
+    const weight = totalDue > 0 ? dues[idx] / totalDue : 1 / groupSales.length;
+    const uzs = isLast ? uzsLeft : Math.round(uzsIn * weight);
+    const usd = isLast ? usdLeft : Math.round(usdIn * weight * 100) / 100;
+    uzsLeft -= uzs;
+    usdLeft -= usd;
+    return { uzs, usd };
+  });
+}
+
+/**
+ * Split one group payment across line items (remainder on last sale to avoid rounding drift).
+ *
+ * `lineAmounts` is the per-line answer when the form has one: `[{ uzs, usd }, ...]` in the same
+ * order as `groupSales`. **The form always sends it now**, filled from `splitGroupPaymentByDue`
+ * and then editable, so a line the cashier corrected is posted as corrected rather than as its
+ * share of the total. Left out, the split is computed here exactly as it always was, which is
+ * what every existing caller and test relies on.
+ *
+ * ⚠️ Only the **payment** legs are taken from it. The discount, the conversion difference and the
+ * transfer stay weighted by due, because each of those is a single figure for the basket that has
+ * to be divided -- and the server bounds each line's share against that line's own remainder.
+ */
+export function buildGroupCompleteRequests(
+  groupSales, paymentFormData, meta, exchangeRate, lineAmounts = null,
+) {
   if (!groupSales?.length) return [];
   const cbuRate = exchangeRate?.rate ?? null;
   const dues = groupSales.map((sale) => computeAdvanceRemainingDue(sale, null, cbuRate) || 0);
   const totalDue = dues.reduce((sum, d) => sum + d, 0);
   const uzsIn = parseFloat(paymentFormData.uzs) || 0;
   const usdIn = parseFloat(paymentFormData.usd) || 0;
-  let uzsLeft = uzsIn;
-  let usdLeft = usdIn;
+  // One definition of the split, shared with the boxes the form draws. When the form hands back
+  // its boxes they win, so an edited line posts what it says.
+  const paymentShares = lineAmounts && lineAmounts.length === groupSales.length
+    ? lineAmounts.map((a) => ({
+      uzs: parseFloat(a?.uzs) || 0,
+      usd: parseFloat(a?.usd) || 0,
+    }))
+    : splitGroupPaymentByDue(groupSales, uzsIn, usdIn, cbuRate);
 
   // Change is split by the *same* weights as the payment, not dropped whole onto the last
   // line. The payment shares carry the group's surplus in proportion to each line's due, so
@@ -1423,10 +1480,8 @@ export function buildGroupCompleteRequests(groupSales, paymentFormData, meta, ex
   return groupSales.map((sale, idx) => {
     const isLast = idx === groupSales.length - 1;
     const weight = totalDue > 0 ? dues[idx] / totalDue : 1 / groupSales.length;
-    const uzsShare = isLast ? uzsLeft : Math.round(uzsIn * weight);
-    const usdShare = isLast ? usdLeft : Math.round(usdIn * weight * 100) / 100;
-    uzsLeft -= uzsShare;
-    usdLeft -= usdShare;
+    const uzsShare = paymentShares[idx]?.uzs || 0;
+    const usdShare = paymentShares[idx]?.usd || 0;
 
     const changeUzsShare = isLast ? changeUzsLeft : Math.round(changeUzsIn * weight);
     const changeUsdShare = isLast ? changeUsdLeft : Math.round(changeUsdIn * weight * 100) / 100;

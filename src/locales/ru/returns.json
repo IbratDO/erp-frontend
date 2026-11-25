@@ -171,7 +171,8 @@
     "aboveDueExcess": "Больше причитающегося на {{excess}} — превышение всё равно будет выплачено из кассы.",
     "payingLabel": "Выплачивается:",
     "crossCurrencyDue": "Причитается к возврату (в {{currency}}): {{amount}}.",
-    "crossCurrencyPaying": "Вы возвращаете {{payAmount}} в {{payCurrency}}{{equiv}}."
+    "crossCurrencyPaying": "Вы возвращаете {{payAmount}} в {{payCurrency}}{{equiv}}.",
+    "cbuEquivalent": "(≈ {{amount}} — по курсу ЦБ)"
   },
   "markRefundedModal": {
     "title": "Отметить возврат №{{id}} как выплаченный",

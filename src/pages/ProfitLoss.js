@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../utils/api';
+import cbuRateLabel from '../utils/cbuRateLabel';
 import useAppTranslation from '../hooks/useAppTranslation';
 import PageTitle from '../components/PageTitle';
 import { formatAppDateTime, formatAppNumber } from '../utils/localeFormat';
@@ -182,7 +183,7 @@ const ProfitLoss = () => {
       </p>
       {profitLoss?.exchange_rate?.label && (
         <p style={{ color: '#888', marginBottom: '16px', fontSize: '0.75em' }}>
-          {profitLoss.exchange_rate.label}
+          {cbuRateLabel(profitLoss.exchange_rate, t)}
         </p>
       )}
 

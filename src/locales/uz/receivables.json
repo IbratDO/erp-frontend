@@ -96,7 +96,8 @@
     "payDispatchFee": "Kuryer haqini to‘lash",
     "cancelDispatchFee": "Kuryer haqini bekor qilish",
     "reimburseCourierChange": "Qaytarish",
-    "settleStockPurchase": "To'lash"
+    "settleStockPurchase": "To'lash",
+    "paidOnBilling": "Billing sahifasida to'lanadi"
   },
   "saleTypes": {
     "bought_from_shop": "Do‘kon",

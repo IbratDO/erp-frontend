@@ -2600,3 +2600,16 @@ input.batch-sale-lines__control[type='number']::-webkit-outer-spin-button {
     grid-template-columns: repeat(2, minmax(0, 30rem));
   }
 }
+
+/*
+ * A debt that is paid on another page.
+ *
+ * Kreditorlik lists a perechisleniye debt in full and no longer offers To'lash on it: the owner
+ * moved that act to Billing on 2026-11-25. A hint rather than a disabled button, because a greyed
+ * control invites pressing and says nothing about where the money is actually handed over.
+ */
+.payable-paid-elsewhere {
+  color: #6b7280;
+  font-size: 0.85rem;
+  font-style: italic;
+}

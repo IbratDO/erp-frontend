@@ -303,3 +303,10 @@
     padding: 12px 16px;
   }
 }
+
+/* A row on the money-out tab whose kind has no settlement door here: a line of text, not a
+   greyed button. A disabled control invites pressing and explains nothing. */
+.transfer-muted {
+  color: #888;
+  font-size: 0.85rem;
+}

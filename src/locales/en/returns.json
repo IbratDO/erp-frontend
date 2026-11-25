@@ -171,7 +171,8 @@
     "aboveDueExcess": "Above due by {{excess}} — excess will still be paid from cash.",
     "payingLabel": "Paying:",
     "crossCurrencyDue": "Refund due (in {{currency}}): {{amount}}.",
-    "crossCurrencyPaying": "You are refunding {{payAmount}} in {{payCurrency}}{{equiv}}."
+    "crossCurrencyPaying": "You are refunding {{payAmount}} in {{payCurrency}}{{equiv}}.",
+    "cbuEquivalent": "(≈ {{amount}} at the CBU rate)"
   },
   "markRefundedModal": {
     "title": "Mark Return #{{id}} as Refunded",

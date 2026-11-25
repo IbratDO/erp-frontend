@@ -164,9 +164,14 @@ export default function CurrencyConversionForm({ onSuccess, onCancel }) {
         <p style={{ fontSize: '0.85rem', color: '#dc3545', marginBottom: '12px' }}>{exchangeRateError}</p>
       ) : rateBusy ? (
         <p style={{ fontSize: '0.85rem', color: '#666', marginBottom: '12px' }}>{t('conversion.loadingRate')}</p>
-      ) : exchangeRate?.label && !rateForDate ? (
-        <p style={{ fontSize: '0.85rem', color: '#0d6efd', marginBottom: '12px' }}>{exchangeRate.label}</p>
-      ) : effectiveRate ? (
+      ) : /*
+            The server also sends a ready-made `label`, and this used to prefer it -- but it is
+            built in English (`exchange_rate_utils.exchange_rate_display`), so it put an English
+            sentence above the form. The branch below says the same thing from `effectiveRate`
+            with translated keys, and `effectiveRate` is `rateForDate?.rate ?? latestCbuRate`, so
+            it is set in every case the label branch covered.
+          */
+        effectiveRate ? (
         <p style={{ fontSize: '0.85rem', color: '#0d6efd', marginBottom: '12px' }}>
           {t('conversion.rateLine', { rate: Number(effectiveRate).toLocaleString() })}
           {rateDateLabel ? ` ${t('conversion.rateAsOf', { date: rateDateLabel })}` : ''}

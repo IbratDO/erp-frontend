@@ -369,12 +369,23 @@
   border-radius: 4px;
 }
 
-/* Cash is shown rather than asked for -- it is whatever the other methods have not taken. Styled
-   as a reading, not a field, so nobody tries to type into it. */
+/*
+ * Cash is shown rather than asked for -- it is whatever the other methods have not taken, and on
+ * a group form it is the sum of the lines above. Styled as a reading, not a field, so nobody
+ * tries to type into it.
+ *
+ * **The grey was too faint to carry that, which the owner spotted on the group form.** At
+ * `#f1f5f9` beside the genuinely editable Click and Payme boxes it read as just another input
+ * holding a bold number, inviting a second entry of money already typed per line. It now matches
+ * the other read-only field in the same modal -- "Oldindan to'lov (avto)" -- down to the cursor,
+ * so one modal has one way of saying "this is a reading".
+ */
 .pay-method__amount[readonly] {
-  background: #f1f5f9;
+  background: #f5f5f5;
+  border-color: #e2e8f0;
+  color: #475569;
   font-weight: 600;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .pay-method__amount:disabled {

@@ -58,7 +58,9 @@
     "changePasswordFailed": "Could not change password."
   },
   "exchangeRate": {
-    "loadFailed": "Could not load CBU exchange rate."
+    "loadFailed": "Could not load CBU exchange rate.",
+    "cbuLabel": "1 USD = {{rate}} UZS (CBU rate as of {{date}})",
+    "cbuLabelNoDate": "1 USD = {{rate}} UZS (CBU rate)"
   },
   "ledger": {
     "insufficientDefault": "Insufficient {{label}} balance. Available: {{available}}, required: {{required}}.",

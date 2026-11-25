@@ -248,9 +248,8 @@ export function buildReturnCombinedRefundConfirmMessage({
   cbuRate,
 }) {
   const sc = meta.sc || 'USD';
-  const rateLine = exchangeRate?.label
-    ? tr('confirm.cbuRateLabel', { label: exchangeRate.label })
-    : cbuRate
+  // The server's `label` is built in English; this key is the translated one.
+  const rateLine = cbuRate
       ? tr('confirm.cbuRateUsdUzs', {
           rate: Number(cbuRate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
         })
@@ -259,13 +258,13 @@ export function buildReturnCombinedRefundConfirmMessage({
   const uzsLine =
     uzsAmount > 0
       ? sc === 'USD'
-        ? `- ${formatAmountForCurrency(uzsAmount, 'UZS')} (≈ ${formatAmountForCurrency(uzsToUsd(uzsAmount, cbuRate), sc)} at CBU)`
+        ? `- ${formatAmountForCurrency(uzsAmount, 'UZS')} ${tr('confirm.cbuEquivalent', { amount: formatAmountForCurrency(uzsToUsd(uzsAmount, cbuRate), sc) })}`
         : `- ${formatAmountForCurrency(uzsAmount, 'UZS')}`
       : null;
   const usdLine =
     usdAmount > 0
       ? sc === 'UZS'
-        ? `- ${formatAmountForCurrency(usdAmount, 'USD')} (≈ ${formatAmountForCurrency(usdToUzs(usdAmount, cbuRate), sc)} at CBU)`
+        ? `- ${formatAmountForCurrency(usdAmount, 'USD')} ${tr('confirm.cbuEquivalent', { amount: formatAmountForCurrency(usdToUzs(usdAmount, cbuRate), sc) })}`
         : `- ${formatAmountForCurrency(usdAmount, 'USD')}`
       : null;
 
@@ -334,9 +333,8 @@ export function buildReturnCrossCurrencyConfirmMessage({
 }) {
   const dueLabel = formatAmountForCurrency(due, sc);
   const payLabel = formatAmountForCurrency(otherAmount, otherCurrency);
-  const rateLine = exchangeRate?.label
-    ? tr('confirm.cbuRateBased', { label: exchangeRate.label })
-    : cbuRate
+  // As above: the translated key rather than the server's English sentence.
+  const rateLine = cbuRate
       ? tr('confirm.cbuRateBasedUsdUzs', {
           rate: Number(cbuRate).toLocaleString(undefined, { maximumFractionDigits: 2 }),
         })
@@ -344,9 +342,9 @@ export function buildReturnCrossCurrencyConfirmMessage({
   const equiv =
     cbuRate && otherAmount > 0
       ? sc === 'USD' && otherCurrency === 'UZS'
-        ? `(equivalent to ${formatAmountForCurrency(uzsToUsd(otherAmount, cbuRate), sc)} at CBU rate)`
+        ? tr('confirm.cbuEquivalent', { amount: formatAmountForCurrency(uzsToUsd(otherAmount, cbuRate), sc) })
         : sc === 'UZS' && otherCurrency === 'USD'
-          ? `(equivalent to ${formatAmountForCurrency(usdToUzs(otherAmount, cbuRate), sc)} at CBU rate)`
+          ? tr('confirm.cbuEquivalent', { amount: formatAmountForCurrency(usdToUzs(otherAmount, cbuRate), sc) })
           : null
       : null;
   const totalLine =

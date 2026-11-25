@@ -44,6 +44,23 @@ export function isUzsBucket(balanceType) {
 }
 
 /**
+ * Is this bucket a bank account rather than money on the premises?
+ *
+ * By suffix from `LEDGER_BUCKETS`, so it answers `['uzs_transfer']` today and covers a
+ * `usd_transfer` the day one is added -- the same derivation `money_accounts.transfer_accounts`
+ * uses on the server, which is what keeps the two sides from disagreeing about a bucket.
+ *
+ * **This is for deciding what to draw, never for deciding which rows exist.** The Billing tab's
+ * population comes from the server (`settled_by=transfer`); this only answers "is this row's debt
+ * one that Billing pays?", which Kreditorlik needs in order to point at Billing instead of
+ * offering its own button. A page must not filter a population by its own copy of this list.
+ */
+export function isTransferBucket(balanceType) {
+  const bt = String(balanceType || '');
+  return bt.endsWith('_transfer') && LEDGER_BUCKETS.some((b) => b.value === bt);
+}
+
+/**
  * The currency columns of the Money Balance table, each able to recognise and total its own
  * buckets.
  *

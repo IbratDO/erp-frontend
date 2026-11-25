@@ -35,9 +35,32 @@ export default function ShortfallClassificationFields({
     return <SurplusClassificationFields form={form} setForm={setForm} meta={meta} t={t} />;
   }
   return (
-    <>
+    /*
+      ⚠️ **A column, because these were inline.** All three labels were `display: inline-flex`
+      with only `marginTop`, so they laid out side by side whenever the panel was wide enough --
+      and with no horizontal gap the next checkbox touched the end of the previous label, reading
+      as "...sifatida yozish)☐ Konversiya farqi". Narrow panels stacked them and looked right,
+      which is why it survived: the group form is the widest place this appears.
+
+      Fixing it here rather than at the call sites is the point of the component -- the delivery
+      settlement's three uses and Complete & Pay all get it.
+    */
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
+      {/*
+        **The figure, not just the fact.** This said only "the payment is less than the amount"
+        and left the person to work out by how much -- on a group form, against a line priced in
+        dollars and paid in som, through a rate printed further up the screen. The number was
+        already computed and already in use below, where it pre-fills the Chegirma box; it simply
+        was not shown. The delivery-settlement version of this same message has always named it.
+
+        `meta.short` is in the sale's own currency, which is the currency all three answers below
+        are entered in, so the figure a person reads here is the figure they can type.
+      */}
       <p style={{ margin: '0 0 10px', fontSize: '0.9em', color: '#555', lineHeight: 1.45 }}>
-        {creditOffered ? t('completePay.shortfallHintCredit') : t('completePay.shortfallHint')}
+        {t(
+          creditOffered ? 'completePay.shortfallHintCredit' : 'completePay.shortfallHint',
+          { amount: formatDisplayAmount(meta.short, meta.sc) },
+        )}
       </p>
       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
         <input
@@ -61,7 +84,7 @@ export default function ShortfallClassificationFields({
         <span>{t('completePay.discountOption')}</span>
       </label>
       {form.balance_shortfall_type === 'discount' && (
-        <div style={{ marginTop: 10, maxWidth: 280 }}>
+        <div style={{ maxWidth: 280 }}>
           <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
             {t('completePay.discountAmountLabel', { currency: meta.sc || 'UZS/USD' })}
           </label>
@@ -73,7 +96,7 @@ export default function ShortfallClassificationFields({
           />
         </div>
       )}
-      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginTop: 12 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
         <input
           type="checkbox"
           checked={!!form.apply_currency_conversion_difference}
@@ -84,7 +107,7 @@ export default function ShortfallClassificationFields({
       {creditOffered && (
         <>
           <label
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginTop: 12 }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
           >
             <input
               type="checkbox"
@@ -104,7 +127,7 @@ export default function ShortfallClassificationFields({
             <span>{t('completePay.creditOption')}</span>
           </label>
           {onCredit && (
-            <div style={{ marginTop: 10, maxWidth: 280 }}>
+            <div style={{ maxWidth: 280 }}>
               <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
                 {t('completePay.creditAmountLabel', { currency: meta.sc || 'USD' })}
               </label>
@@ -142,7 +165,7 @@ export default function ShortfallClassificationFields({
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -181,7 +204,13 @@ export function SurplusClassificationFields({ form, setForm, meta, t }) {
   const showAmount = wantFx && wantProfit;
 
   return (
-    <>
+    /*
+      The same column as the shortfall panel above, and for the same reason: these two labels were
+      `display: inline-flex` with a top margin, so a wide panel put them on one line with the
+      second checkbox against the end of the first label. Money over the amount due is rarer than
+      money under it, which is the only reason it was not the half that got reported.
+    */
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
       <p style={{ margin: '0 0 10px', fontSize: '0.9em', color: '#555', lineHeight: 1.45 }}>
         {t('completePay.surplusHint')}
       </p>
@@ -199,7 +228,7 @@ export function SurplusClassificationFields({ form, setForm, meta, t }) {
         <span>{t('completePay.conversionDifferenceOption')}</span>
       </label>
       {showAmount && (
-        <div style={{ marginTop: 10, maxWidth: 280 }}>
+        <div style={{ maxWidth: 280 }}>
           <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
             {t('completePay.conversionDifferenceAmountLabel', { currency: sc })}
           </label>
@@ -230,7 +259,6 @@ export function SurplusClassificationFields({ form, setForm, meta, t }) {
           alignItems: 'center',
           gap: 10,
           cursor: 'pointer',
-          marginTop: 12,
         }}
       >
         <input
@@ -240,6 +268,6 @@ export function SurplusClassificationFields({ form, setForm, meta, t }) {
         />
         <span>{t('completePay.additionalProfitOption')}</span>
       </label>
-    </>
+    </div>
   );
 }

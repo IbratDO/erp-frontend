@@ -171,7 +171,8 @@
     "aboveDueExcess": "{{excess}} ortiq — ortiqcha qism ham naqddan to‘lanadi.",
     "payingLabel": "To‘lanmoqda:",
     "crossCurrencyDue": "Qaytarish summasi ({{currency}}): {{amount}}.",
-    "crossCurrencyPaying": "Siz {{payCurrency}} da {{payAmount}} qaytaryapsiz{{equiv}}."
+    "crossCurrencyPaying": "Siz {{payCurrency}} da {{payAmount}} qaytaryapsiz{{equiv}}.",
+    "cbuEquivalent": "(≈ {{amount}} — MB kursi bo‘yicha)"
   },
   "markRefundedModal": {
     "title": "Qaytarish #{{id}} qaytarilgan deb belgilash",

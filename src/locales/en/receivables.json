@@ -96,7 +96,8 @@
     "payDispatchFee": "Pay courier fee",
     "cancelDispatchFee": "Cancel courier fee",
     "reimburseCourierChange": "Reimburse",
-    "settleStockPurchase": "Pay"
+    "settleStockPurchase": "Pay",
+    "paidOnBilling": "Paid on the Billing page"
   },
   "saleTypes": {
     "bought_from_shop": "Shop",

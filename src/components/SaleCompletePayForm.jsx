@@ -3,6 +3,7 @@ import BusyForm, { SubmitButton } from './BusyForm';
 import Modal from './Modal';
 import usePermissions from '../hooks/usePermissions';
 import AmountInput from './AmountInput';
+import cbuRateLabel from '../utils/cbuRateLabel';
 import ClickChargeModal from './ClickChargeModal';
 import './GatewayUI.css';
 import {
@@ -26,6 +27,7 @@ import {
   computePaymentDifferenceMeta,
   buildCompleteSaleRequest,
   buildGroupCompleteRequests,
+  splitGroupPaymentByDue,
   validateAdvanceCompletionPayment,
   buildCrossCurrencyAdvanceConfirmMessage,
   buildSplitCurrencyConfirmMessage,
@@ -53,6 +55,27 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   // `transfer.confirm_at_sale` is checked inside `TransferClassificationFields`, not here, so
   // that no form offering the transfer box can forget it.
   const groupSales = sale?.groupSales?.length ? sale.groupSales : null;
+
+  /**
+   * What each line of the basket is being paid, and whether a person said so.
+   *
+   * **The split was always happening; it was just invisible.** `buildGroupCompleteRequests` has
+   * divided the typed figure by each line's due since groups existed, and posted a separate
+   * request per line -- so the server has always settled items individually. What the cashier
+   * could not do was see the result, or correct it when one item was paid differently from the
+   * rest. The owner asked for that on 2026-11-25.
+   *
+   * `touched` is the whole of the interaction design. Until somebody edits a line, the boxes
+   * follow the total: type 244 and they refill 46.62 / 97.38. Once a line is edited the boxes
+   * stop following and the **total follows them** instead, because at that point the sum of the
+   * lines is what the customer actually handed over. Pressing "qayta taqsimlash" drops back to
+   * following the total.
+   *
+   * Keeping the arrow one-way at any moment is what stops the two from chasing each other: the
+   * total writes to the lines, or the lines write to the total, never both in one render.
+   */
+  const [lineAmounts, setLineAmounts] = useState([]);
+  const [lineAmountsTouched, setLineAmountsTouched] = useState(false);
   const [paymentFormData, setPaymentFormData] = useState(() => emptyPaymentFormState());
   const [exchangeRate, setExchangeRate] = useState(null);
   const [exchangeRateError, setExchangeRateError] = useState(null);
@@ -96,6 +119,60 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   // called in the same order on every render and `useGatewayMethods` needs these figures.
   // `computePaymentShortfallMeta` answers for a missing sale, which is what makes that safe.
   const cbuRate = exchangeRate?.rate ?? null;
+
+  /**
+   * The boxes follow the total, until somebody edits one.
+   *
+   * One direction at a time: this writes lines **from** the total and never the reverse, and it
+   * stops entirely once `lineAmountsTouched` is set -- after which `setLinePayment` below writes
+   * the total **from** the lines. Two effects pointing at each other is how this kind of pair
+   * ends up oscillating, so there is only ever one arrow live.
+   */
+  useEffect(() => {
+    if (!groupSales?.length) {
+      if (lineAmounts.length) setLineAmounts([]);
+      return;
+    }
+    if (lineAmountsTouched) return;
+    const next = splitGroupPaymentByDue(
+      groupSales,
+      parseFloat(paymentFormData.uzs) || 0,
+      parseFloat(paymentFormData.usd) || 0,
+      cbuRate,
+    );
+    const same = next.length === lineAmounts.length
+      && next.every((a, i) => a.uzs === lineAmounts[i]?.uzs && a.usd === lineAmounts[i]?.usd);
+    if (!same) setLineAmounts(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupSales, paymentFormData.uzs, paymentFormData.usd, cbuRate, lineAmountsTouched]);
+
+  /**
+   * A line was typed into: keep it, and make the total say the sum.
+   *
+   * The total is a statement about what the customer handed over, so once the lines disagree
+   * with it the lines are right -- they are the per-item record that is actually posted. Writing
+   * the sum back keeps every group-level reading honest: the shortfall, the change and the
+   * gateway split all read `paymentFormData.uzs` / `.usd`.
+   */
+  const uzsTypedForLines = parseFloat(paymentFormData.uzs) || 0;
+  const usdTypedForLines = parseFloat(paymentFormData.usd) || 0;
+
+  const setLinePayment = (idx, field, value) => {
+    setLineAmountsTouched(true);
+    setLineAmounts((prev) => {
+      const next = prev.map((a, i) => (
+        i === idx ? { ...a, [field]: parseFloat(value) || 0 } : a
+      ));
+      const sumUzs = next.reduce((n, a) => n + (a.uzs || 0), 0);
+      const sumUsd = next.reduce((n, a) => n + (a.usd || 0), 0);
+      setPaymentFormData((form) => ({
+        ...form,
+        uzs: sumUzs > 0 ? String(sumUzs) : '',
+        usd: sumUsd > 0 ? String(Math.round(sumUsd * 100) / 100) : '',
+      }));
+      return next;
+    });
+  };
   const shortfallMeta = computePaymentDifferenceMeta(sale, paymentFormData, cbuRate);
   const sc = paymentFormData.sale_currency || sale?.sale_currency || 'USD';
   // The soum the sale is taking, which is what the method row divides up. Read from the form's
@@ -432,7 +509,8 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
       );
       if (groupSales?.length) {
         const requests = withGatewayRefsOnEveryLine(
-          buildGroupCompleteRequests(groupSales, effForm, effMeta, exchangeRate),
+          // The boxes, not a fresh split: a line the cashier corrected must post as corrected.
+          buildGroupCompleteRequests(groupSales, effForm, effMeta, exchangeRate, lineAmounts),
           gw.gatewayPayments,
         );
         for (const req of requests) {
@@ -467,8 +545,8 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
       title={t('completePay.title', { id: sale.id })}
     >
       <p style={{ color: '#666', marginBottom: '16px', fontSize: '0.9em' }}>{t('completePay.intro')}</p>
-      {exchangeRate?.label && (
-        <p style={{ color: '#4a5568', marginBottom: '12px', fontSize: '0.85em' }}>{exchangeRate.label}</p>
+      {exchangeRate?.rate && (
+        <p style={{ color: '#4a5568', marginBottom: '12px', fontSize: '0.85em' }}>{cbuRateLabel(exchangeRate, t)}</p>
       )}
       {exchangeRateError && (
         <p style={{ color: '#b45309', marginBottom: '12px', fontSize: '0.85em' }}>{exchangeRateError}</p>
@@ -541,6 +619,78 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
               onChange={(e) => setPaymentFormData({ ...paymentFormData, usd: e.target.value })}
             />
           </div>
+
+          {/*
+            **What each item is being paid.** The split has always happened on the way out; this
+            is the first time anybody can see it, and the first time a line can be corrected when
+            one item was settled differently from the rest.
+
+            Shown only for a basket, and only once there is money to divide: an empty breakdown
+            above an empty payment is noise, and the row of zeroes would read as a demand to fill
+            them in. A single sale has nothing to split.
+          */}
+          {groupSales?.length > 1 && lineAmounts.length === groupSales.length
+            && (uzsTypedForLines > 0 || usdTypedForLines > 0) ? (
+            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+              <label>{t('completePay.perLineTitle')}</label>
+              <p style={{ margin: '0 0 8px', fontSize: '0.85em', color: '#666' }}>
+                {lineAmountsTouched
+                  ? t('completePay.perLineEdited')
+                  : t('completePay.perLineHint')}
+              </p>
+              <div className="data-table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t('completePay.perLineItem')}</th>
+                      <th className="batch-sale-lines__td--num">
+                        {t('currency.uzs', { ns: 'common' })}
+                      </th>
+                      <th className="batch-sale-lines__td--num">
+                        {t('currency.usd', { ns: 'common' })}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {groupSales.map((line, idx) => (
+                      <tr key={line.id}>
+                        <td>
+                          #{line.id} {'\u2014'} {line.product_detail?.brand}{' '}
+                          {line.product_detail?.model}
+                        </td>
+                        <td className="batch-sale-lines__td--num">
+                          <AmountInput wholeOnly currency="UZS"
+                            className="batch-sale-lines__control"
+                            placeholder="0"
+                            value={lineAmounts[idx]?.uzs ? String(lineAmounts[idx].uzs) : ''}
+                            onChange={(e) => setLinePayment(idx, 'uzs', e.target.value)}
+                          />
+                        </td>
+                        <td className="batch-sale-lines__td--num">
+                          <AmountInput currency="USD"
+                            className="batch-sale-lines__control"
+                            placeholder="0"
+                            value={lineAmounts[idx]?.usd ? String(lineAmounts[idx].usd) : ''}
+                            onChange={(e) => setLinePayment(idx, 'usd', e.target.value)}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {lineAmountsTouched ? (
+                <button
+                  type="button"
+                  className="btn-edit"
+                  style={{ marginTop: 8 }}
+                  onClick={() => setLineAmountsTouched(false)}
+                >
+                  {t('completePay.perLineResplit')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
           {shortfallMeta.due != null && !Number.isNaN(shortfallMeta.due) && (
             <div className="form-group" style={{ gridColumn: '1 / -1' }}>

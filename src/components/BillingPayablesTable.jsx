@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import AccountSelect from './AccountSelect';
 import SortableTh from './SortableTh';
 import TableDownloadButton from './TableDownloadButton';
 import api from '../utils/api';
 import { formatPlainAmount } from '../utils/currencyFormat';
 import { formatAppDate } from '../utils/localeFormat';
 import { useClientTableSort } from '../utils/tableSort';
+import { usePermissions } from '../hooks/usePermissions';
 import { LEDGER_BUCKETS } from '../utils/ledgerBuckets';
+import { settleBody, settleDoorFor } from '../utils/payableSettleDoors';
 import {
   PAYABLE_KIND_LABEL_KEYS,
   payableKindCode,
@@ -33,11 +36,25 @@ import {
  *   changing — the rule `MoneyBalance.js` is under, where a page holding its own bucket list
  *   loses whichever bucket it had not heard of.
  *
- * **Nothing is paid from here.** Each kind of debt unwinds something different — a stock layer, a
- * supplier order, a courier's change — so each has its own settlement door, on the page that owns
- * the thing. Putting a Pay button here would be a tenth door onto money that already has nine,
- * which is the arrangement where one of them forgets a guard. The Turi column names the kind so
- * the person reading it knows which page to go to.
+ * **The debt is paid from here**, as the owner asked on 2026-11-25: a perechisleniye debt
+ * showed a To'lash button on Kreditorlik that did not work, and he moved the act to this page
+ * rather than have it repaired there. Kreditorlik now shows these rows with a hint pointing
+ * here.
+ *
+ * ⚠️ **It is still not a tenth door onto the money.** The button posts to the kind's **own**
+ * existing endpoint -- `settle_stock_purchase` for a stock layer, `finance/<id>/settle/` for a
+ * manual Xarajat -- through `payableSettleDoors`, the one place that knows the mapping. A
+ * general "pay this payable" endpoint is what the earlier note refused and this still refuses:
+ * each kind unwinds something different, and a shared door is where one of them loses a guard.
+ *
+ * **A kind with no door gets no button**, only a hint. That is the fault being fixed: a button
+ * that looks pressable and does nothing makes the reader conclude the system is broken rather
+ * than that the money is paid somewhere else.
+ *
+ * **Nothing is counted twice.** The debt is one `Payable` row; Kreditorlik and this tab are two
+ * views of it, and paying it debits an account once and flips that one row's status, so both
+ * pages drop it together. The hint on Kreditorlik is there precisely so nobody goes looking
+ * for a second place to pay it.
  */
 
 /** How each column sorts. Module-level, so the sort hook's memo keeps a stable reference. */
@@ -50,14 +67,23 @@ const SORT_ACCESSORS = {
   created_at: (row) => row.created_at || '',
 };
 
-const COLUMNS = 6;
+const COLUMNS = 7;
 
 const BillingPayablesTable = () => {
   const { t } = useTranslation(['sales', 'receivables', 'moneyBalance', 'common']);
+  const { hasPermission } = usePermissions();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
   const tableRef = useRef(null);
+
+  // One row's payment form open at a time, so the button on one row can never be pressed with
+  // another row's account in the picker -- the same reasoning the receipt form on the other tab
+  // uses.
+  const [payingFor, setPayingFor] = useState(0);
+  const [accounts, setAccounts] = useState({ uzs: '', usd: '' });
+  const [busyId, setBusyId] = useState(0);
 
   const sort = useClientTableSort(SORT_ACCESSORS, { col: 'created_at', dir: 'desc' });
 
@@ -81,6 +107,51 @@ const BillingPayablesTable = () => {
   }, [t]);
 
   useEffect(() => { load(); }, [load]);
+
+  /**
+   * Open the payment form, **pre-filled with the account the debt was recorded against.**
+   *
+   * The row is on this tab because somebody said they would wire it, so that is the answer in the
+   * common case and the picker only needs touching when it changed. Both doors fall back to the
+   * stored account when nothing is sent, so the pre-fill is a convenience rather than the
+   * mechanism -- see `settleBody`.
+   */
+  const openPayment = (row) => {
+    const legs = payableLegs(row);
+    setPayingFor(row.id === payingFor ? 0 : row.id);
+    setAccounts({ uzs: legs.uzs > 0 ? (row.payment_account || '') : '', usd: '' });
+    setError('');
+    setMessage('');
+  };
+
+  const pay = async (row) => {
+    const door = settleDoorFor(row);
+    if (!door) return;
+    setBusyId(row.id);
+    try {
+      const res = await api.post(door.url, settleBody(accounts));
+      setPayingFor(0);
+      setError('');
+      setMessage(res?.data?.message || t('transfers.payablePaid'));
+      await load();
+    } catch (err) {
+      const data = err?.response?.data;
+      setMessage('');
+      // The server's own words. Every refusal on these doors is a sentence somebody can act on --
+      // which account is short and by how much -- so a generic message here would throw away the
+      // only useful part of it.
+      setError(
+        data?.error
+          || data?.detail
+          || (data && typeof data === 'object'
+            ? Object.values(data).flat().filter((v) => typeof v === 'string')[0]
+            : '')
+          || t('transfers.errPayFailed'),
+      );
+    } finally {
+      setBusyId(0);
+    }
+  };
 
   const visible = sort.sortRows(rows);
 
@@ -121,6 +192,7 @@ const BillingPayablesTable = () => {
       <p className="page-intro">{t('transfers.payablesIntro')}</p>
 
       {error ? <div className="notification-banner error">{error}</div> : null}
+      {message ? <div className="notification-banner success">{message}</div> : null}
 
       <div className="table-card">
         <div className="table-card__toolbar table-card__toolbar--with-title">
@@ -162,13 +234,21 @@ const BillingPayablesTable = () => {
                   <SortableTh columnId="created_at" sortCol={sort.sortCol} sortDir={sort.sortDir} onSort={sort.onHeaderClick}>
                     {t('transfers.colPayableOpened')}
                   </SortableTh>
+                  <th>{t('transfers.colPayableAction')}</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((row) => {
                   const legs = payableLegs(row);
+                  const door = settleDoorFor(row);
+                  // A button nobody may press is worse than none: the server refuses it and the
+                  // reader learns nothing. The gate is still the server's.
+                  const may = door ? hasPermission(door.permission) : false;
+                  const open = payingFor === row.id;
+                  const busy = busyId === row.id;
                   return (
-                    <tr key={row.id}>
+                    <React.Fragment key={row.id}>
+                    <tr>
                       <td>#{row.id}</td>
                       <td>{kindOf(row)}</td>
                       <td>{payableReference(row, (k, v) => t(k, { ...v, ns: 'receivables' }))}</td>
@@ -189,7 +269,81 @@ const BillingPayablesTable = () => {
                         {accountLabel(row.payment_account)}
                       </td>
                       <td>{row.created_at ? formatAppDate(row.created_at) : '—'}</td>
+                      <td>
+                        {/* No door, no button — only a hint saying where the money is paid.
+                            A pressable-looking button that does nothing is the exact fault this
+                            whole change exists to remove. */}
+                        {door && may ? (
+                          <button
+                            type="button"
+                            className="btn-edit"
+                            disabled={busy}
+                            onClick={() => openPayment(row)}
+                          >
+                            {t('transfers.actPayPayable')}
+                          </button>
+                        ) : (
+                          <span className="transfer-muted">
+                            {t('transfers.payableNoDoor')}
+                          </span>
+                        )}
+                      </td>
                     </tr>
+
+                    {open ? (
+                      <tr className="transfer-expanded">
+                        <td colSpan={COLUMNS}>
+                          <div className="transfer-panel">
+                            <h3 className="transfer-panel__title">
+                              {t('transfers.payPayableTitle')}
+                            </h3>
+                            <p className="transfer-panel__hint">
+                              {t('transfers.payPayableHint')}
+                            </p>
+                            <div className="transfer-form">
+                              {/* One picker per currency this debt is actually in: a purchase
+                                  priced wholly in som is never asked which dollar account pays.
+                                  Pre-filled with the account the debt was recorded against. */}
+                              {legs.uzs > 0 ? (
+                                <AccountSelect
+                                  id={`billing-pay-uzs-${row.id}`}
+                                  currency="UZS"
+                                  value={accounts.uzs}
+                                  onChange={(v) => setAccounts((p) => ({ ...p, uzs: v }))}
+                                />
+                              ) : null}
+                              {legs.usd > 0 ? (
+                                <AccountSelect
+                                  id={`billing-pay-usd-${row.id}`}
+                                  currency="USD"
+                                  value={accounts.usd}
+                                  onChange={(v) => setAccounts((p) => ({ ...p, usd: v }))}
+                                />
+                              ) : null}
+                            </div>
+                            <div className="transfer-panel__actions">
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                disabled={busy}
+                                onClick={() => pay(row)}
+                              >
+                                {t('transfers.actPayConfirm')}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-edit"
+                                disabled={busy}
+                                onClick={() => setPayingFor(0)}
+                              >
+                                {t('actions.cancel', { ns: 'common' })}
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

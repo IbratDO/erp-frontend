@@ -58,7 +58,9 @@
     "changePasswordFailed": "Parolni o‘zgartirib bo‘lmadi."
   },
   "exchangeRate": {
-    "loadFailed": "MB valyuta kursi yuklanmadi."
+    "loadFailed": "MB valyuta kursi yuklanmadi.",
+    "cbuLabel": "1 USD = {{rate}} UZS (MB kursi, {{date}})",
+    "cbuLabelNoDate": "1 USD = {{rate}} UZS (MB kursi)"
   },
   "ledger": {
     "insufficientDefault": "{{label}} balansi yetarli emas. Mavjud: {{available}}, kerak: {{required}}.",

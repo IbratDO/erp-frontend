@@ -96,7 +96,8 @@
     "payDispatchFee": "Оплатить работу курьера",
     "cancelDispatchFee": "Отменить оплату курьеру",
     "reimburseCourierChange": "Возместить",
-    "settleStockPurchase": "Оплатить"
+    "settleStockPurchase": "Оплатить",
+    "paidOnBilling": "Оплачивается на странице Billing"
   },
   "saleTypes": {
     "bought_from_shop": "В магазине",

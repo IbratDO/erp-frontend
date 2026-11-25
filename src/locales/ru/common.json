@@ -58,7 +58,9 @@
     "changePasswordFailed": "Не удалось изменить пароль."
   },
   "exchangeRate": {
-    "loadFailed": "Не удалось загрузить курс ЦБ РУз."
+    "loadFailed": "Не удалось загрузить курс ЦБ РУз.",
+    "cbuLabel": "1 USD = {{rate}} UZS (курс ЦБ на {{date}})",
+    "cbuLabelNoDate": "1 USD = {{rate}} UZS (курс ЦБ)"
   },
   "ledger": {
     "insufficientDefault": "Недостаточно средств: {{label}}. Доступно: {{available}}, требуется: {{required}}.",

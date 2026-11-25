@@ -4,6 +4,7 @@ import Modal, { WIDE } from './Modal';
 import ActionButton from './ActionButton';
 import api from '../utils/api';
 import AmountInput from './AmountInput';
+import cbuRateLabel from '../utils/cbuRateLabel';
 import SaleChangeFields from './SaleChangeFields';
 import { usePermissions } from '../hooks/usePermissions';
 import useAppTranslation from '../hooks/useAppTranslation';
@@ -1333,7 +1334,7 @@ export default function SaleDeliverySettlementForm({
               t('deliverySettlement.confirmStep3FeeOnRecord', { amount: formatDisplayAmount(feeDue, feeCcy) }),
               t('deliverySettlement.confirmStep3FeeAtCbu', { currency: feeCcy, amount: formatDisplayAmount(paidTotal, feeCcy) }),
               t('deliverySettlement.confirmStep3Amounts', { uzs: uzsT.toFixed(2), usd: usdT.toFixed(2) }),
-              exchangeRate?.label ? `\n${exchangeRate.label}` : '',
+              exchangeRate?.rate ? `\n${cbuRateLabel(exchangeRate, t)}` : '',
               '',
               t('completePay.confirmContinue'),
             ]
@@ -1408,7 +1409,7 @@ export default function SaleDeliverySettlementForm({
             '',
             t('deliverySettlement.confirmStep3FeeOnRecord', { amount: formatDisplayAmount(totalFeeDue, feeCcy) }),
             t('deliverySettlement.confirmStep3FeeAtCbu', { currency: feeCcy, amount: formatDisplayAmount(paidTotal, feeCcy) }),
-            exchangeRate?.label ? `\n${exchangeRate.label}` : '',
+            exchangeRate?.rate ? `\n${cbuRateLabel(exchangeRate, t)}` : '',
             '',
             t('completePay.confirmContinue'),
           ]
@@ -1488,8 +1489,8 @@ export default function SaleDeliverySettlementForm({
               : t('deliverySettlement.step1Title', { id: step1Lines[0].id })}
           </h2>
           <p style={{ color: '#666', marginBottom: 16, fontSize: '0.9em' }}>{t('deliverySettlement.step1Intro')}</p>
-          {exchangeRate?.label ? (
-            <p style={{ color: '#4a5568', marginBottom: 12, fontSize: '0.85em' }}>{exchangeRate.label}</p>
+          {exchangeRate?.rate ? (
+            <p style={{ color: '#4a5568', marginBottom: 12, fontSize: '0.85em' }}>{cbuRateLabel(exchangeRate, t)}</p>
           ) : exchangeRateError ? (
             <p style={{ color: '#b45309', marginBottom: 12, fontSize: '0.85em' }}>{exchangeRateError}</p>
           ) : null}
@@ -1734,8 +1735,8 @@ export default function SaleDeliverySettlementForm({
           ) : (
             <>
               <p style={{ color: '#666', marginBottom: 16, fontSize: '0.9em' }}>{t('deliverySettlement.step2Intro')}</p>
-              {exchangeRate?.label ? (
-                <p style={{ color: '#4a5568', marginBottom: 12, fontSize: '0.85em' }}>{exchangeRate.label}</p>
+              {exchangeRate?.rate ? (
+                <p style={{ color: '#4a5568', marginBottom: 12, fontSize: '0.85em' }}>{cbuRateLabel(exchangeRate, t)}</p>
               ) : exchangeRateError ? (
                 <p style={{ color: '#b45309', marginBottom: 12, fontSize: '0.85em' }}>{exchangeRateError}</p>
               ) : null}

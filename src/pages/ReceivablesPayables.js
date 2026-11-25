@@ -20,6 +20,7 @@ import {
   payableKindCode,
   payableReference,
 } from '../utils/payableKinds';
+import { isTransferBucket } from '../utils/ledgerBuckets';
 import { usePermissions } from '../hooks/usePermissions';
 import AmountInput from '../components/AmountInput';
 import AccountSelect from '../components/AccountSelect';
@@ -57,6 +58,22 @@ function payableCustomerName(p) {
   return '—';
 }
 
+
+/**
+ * Is this a debt somebody said they would settle by bank transfer?
+ *
+ * **It decides what this page draws, never which rows it shows.** A perechisleniye debt is still
+ * listed here in full -- the owner's instruction of 2026-11-25 was that this page *displays* it
+ * and Billing *pays* it -- so what this changes is the action cell: a hint pointing at Billing
+ * instead of a To'lash button. He reported the button here not working and chose to move the act
+ * rather than have it repaired in two places.
+ *
+ * The row is unchanged otherwise, and the figures still count once: it is one `Payable`, shown on
+ * two pages, and only one of them writes.
+ */
+function isPaidFromBilling(p) {
+  return isTransferBucket(p?.payment_account);
+}
 
 /** Open Kreditorlik: supplier/courier AP (pending) plus customer prepayments (prepaid). */
 function isOpenPayable(p) {
@@ -1405,7 +1422,14 @@ const ReceivablesPayables = () => {
                           : '—'}
                       </td>
                       <td>
-                        {payable.inventory_batch_detail && payable.status === 'pending' ? (
+                        {isPaidFromBilling(payable) && payable.status === 'pending' ? (
+                          /* Paid on Billing, not here. A hint rather than a disabled button: a
+                             greyed control invites pressing and explains nothing, while a line of
+                             text says where the money is actually handed over. */
+                          <span className="payable-paid-elsewhere">
+                            {t('payablesTable.paidOnBilling')}
+                          </span>
+                        ) : payable.inventory_batch_detail && payable.status === 'pending' ? (
                           <ActionButton
                             type="button"
                             className="btn-edit"

@@ -18,8 +18,8 @@
     "maxInCurrency": "· Max total in {{currency}}: same amount · remainder may be collected in {{other}} or split across both (CB rate)",
     "totalAtCbuIn": "Total at CB rate (in {{currency}}):",
     "enteredIn": "Entered (in {{currency}}):",
-    "shortfallHint": "Payment differs from the amount due (at the system exchange rate). Classify the difference as Discount and/or Currency Conversion Difference, or adjust the payment.",
-    "shortfallHintCredit": "The payment is less than the amount due. Share the difference between Discount, On credit and/or Conversion Difference — all three can apply at once.",
+    "shortfallHint": "The payment differs from the amount at the system rate by {{amount}}. Mark the difference as a Discount and/or a Conversion difference, or change the payment.",
+    "shortfallHintCredit": "The payment is {{amount}} short. Split the difference between Discount, Conversion difference and/or On credit — all three at once is allowed.",
     "creditOption": "On credit (record the remainder as the customer's debt)",
     "creditAmountLabel": "Credit amount ({{currency}})",
     "creditAmountHint": "Leave empty to put the whole remainder after the discount on credit.",
@@ -108,7 +108,12 @@
     "transferReceivedHint": "This books the money into the bank account straight away. Only choose it if you have seen it on the statement.",
     "transferReceivedConfirm": "Confirm that {{amount}} som has already reached the bank account from {{customer}}?\n\nThis books the money immediately. If it has not arrived, choose Keyin to'lanadi instead.",
     "transferWholeSomOnly": "Bank transfers are in whole som — no tiyin.",
-    "errTransferAmount": "Enter the bank transfer amount, or clear Bank transfer."
+    "errTransferAmount": "Enter the bank transfer amount, or clear Bank transfer.",
+    "perLineTitle": "Payment per item",
+    "perLineHint": "The amount above is split by what each item still owes. Change any line if it was paid differently.",
+    "perLineEdited": "Lines edited by hand — the amount above is their total.",
+    "perLineItem": "Item",
+    "perLineResplit": "Split again"
   },
   "cancelReserved": "Cancel reservation",
   "fromOrder": "From order",
@@ -732,6 +737,14 @@
     "colPayableAccount": "Account",
     "colPayableOpened": "Opened",
     "errLoadPayables": "Could not load the payments to make.",
-    "colPayableKind": "Kind"
+    "colPayableKind": "Kind",
+    "colPayableAction": "Action",
+    "actPayPayable": "Pay",
+    "payPayableTitle": "Pay this debt",
+    "payPayableHint": "Which account does the money leave? The account chosen when the debt was recorded is filled in — change it if it was paid from another.",
+    "actPayConfirm": "Confirm payment",
+    "payablePaid": "The debt is paid.",
+    "errPayFailed": "The payment did not go through.",
+    "payableNoDoor": "This kind of debt is paid on another page"
   }
 }
