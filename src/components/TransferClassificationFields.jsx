@@ -43,14 +43,25 @@ export default function TransferClassificationFields({ form, setForm, meta, t, s
           checked={on}
           onChange={(e) => {
             const checked = e.target.checked;
-            // Nothing to give back: the money boxes were never touched, so unticking only drops
-            // the transfer and `Naqd (so'm)` returns to the full som by itself. This used to
-            // restore a `uzs` the tick had overwritten, which is the behaviour that made the
-            // amount due look as though it moved.
+            // **Ticking fills the figure in; unticking is untouched.** The owner asked for both
+            // halves in one sentence, and the second half is the load-bearing one: only
+            // `transfer_amount` is written here. The money boxes are not, so unticking still just
+            // drops the transfer and `Naqd (so'm)` returns to the full som by itself. An earlier
+            // version restored a `uzs` the tick had overwritten, and that is the behaviour that
+            // made the amount due look as though it moved.
+            //
+            // `transferPrefillSom` is what is still unpaid, in som — see
+            // `computePaymentDifferenceMeta`, where it is computed beside the rest of the transfer
+            // arithmetic so all three forms that render this block agree on it. `null` means there
+            // is nothing owing, or a dollar sale has no rate yet; the box then stays as it was,
+            // which is blank, because unticking cleared it.
+            const prefill = meta?.transferPrefillSom;
             setForm((prev) => ({
               ...prev,
               apply_transfer: checked,
-              transfer_amount: checked ? prev.transfer_amount : '',
+              transfer_amount: checked
+                ? (prefill != null ? String(prefill) : prev.transfer_amount)
+                : '',
               // Clearing the confirmation with the box is what stops a cashier ticking
               // "Pul tushgan", changing their mind, and leaving the flag behind on a transfer
               // nobody has confirmed.

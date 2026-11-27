@@ -17,6 +17,7 @@ import TableDownloadButton from '../components/TableDownloadButton';
 import ProductImportModal from '../components/ProductImportModal';
 import { matchesProductCatalogFilters, getCascadedFilterOptions, getCascadedDateOptions } from '../utils/productFilterUtils';
 import './TablePage.css';
+import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
 import {
   categoryTypeLabel,
   productCategoryTypeOptions,
@@ -259,13 +260,15 @@ const Products = () => {
     filtered = filtered.filter((p) => matchesProductCatalogFilters(p, filters));
     if (filters.year) {
       filtered = filtered.filter(p => {
-        const productYear = new Date(p.created_at || p.updated_at).getFullYear();
+      // At the shop's clock: a row stamped near midnight belongs to the same month for
+      // everybody, rather than to whichever month the reader's own calendar was on.
+        const productYear = appZoneYearOf(p.created_at || p.updated_at);
         return productYear.toString() === filters.year;
       });
     }
     if (filters.month) {
       filtered = filtered.filter(p => {
-        const productMonth = new Date(p.created_at || p.updated_at).getMonth() + 1;
+        const productMonth = appZoneMonthOf(p.created_at || p.updated_at);
         return productMonth.toString() === filters.month;
       });
     }
@@ -295,11 +298,11 @@ const Products = () => {
   const cascadedProductOptions = useMemo(
     () => getCascadedFilterOptions(products, filters, (p) => p, sortSizesCanonical, (p, _excl) => {
       if (filters.year) {
-        const y = new Date(productDateAccessor(p)).getFullYear().toString();
+        const y = String(appZoneYearOf(productDateAccessor(p)));
         if (y !== filters.year) return false;
       }
       if (filters.month) {
-        const m = (new Date(productDateAccessor(p)).getMonth() + 1).toString();
+        const m = String(appZoneMonthOf(productDateAccessor(p)));
         if (m !== filters.month) return false;
       }
       return true;

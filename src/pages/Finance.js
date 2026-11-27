@@ -22,6 +22,7 @@ import { accountAfterCurrencyChange } from '../utils/moneyAccounts';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
+import { appZoneYear } from '../utils/appTimeZone';
 
 /**
  * One DRF field error as a sentence.
@@ -232,7 +233,7 @@ const Finance = () => {
           dateTo = `${filter.year}-12-31`;
         } else if (filter.month) {
           // Current year, specific month
-          const currentYear = new Date().getFullYear();
+          const currentYear = appZoneYear();
           dateFrom = `${currentYear}-${filter.month.padStart(2, '0')}-01`;
           const lastDay = new Date(currentYear, parseInt(filter.month), 0).getDate();
           dateTo = `${currentYear}-${filter.month.padStart(2, '0')}-${lastDay}`;
@@ -720,7 +721,7 @@ const Finance = () => {
             >
               <option value="">{t('filters.allYears')}</option>
               {Array.from({ length: 10 }, (_, i) => {
-                const year = new Date().getFullYear() - i;
+                const year = appZoneYear() - i;
                 return (
                   <option key={year} value={year.toString()}>
                     {year}

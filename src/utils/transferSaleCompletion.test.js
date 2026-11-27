@@ -23,6 +23,7 @@ import {
   computePaymentDifferenceMeta,
   emptyPaymentFormState,
   transferInSaleCurrency,
+  transferPrefillSomFor,
 } from './saleCompletePayHelpers';
 
 const RATE = 12000;
@@ -46,7 +47,10 @@ const soumSale = {
 // the owner reported on 2026-11-12 and what these tests were rewritten away from.
 const form = (over) => ({ ...emptyPaymentFormState(), ...over });
 const onTransfer = (over) => form({ apply_transfer: true, ...over });
-const meta = (f, sale = soumSale) => computePaymentDifferenceMeta(sale, f, RATE);
+// The rate is a parameter with a default, so every existing call is unchanged and the two
+// prefill tests that need a dollar sale with no rate can say so.
+const meta = (f, sale = soumSale, rate = RATE) =>
+  computePaymentDifferenceMeta(sale, f, rate);
 
 describe('the form state', () => {
   test('a fresh form asks for no transfer', () => {
@@ -766,5 +770,139 @@ describe('which money the transfer comes out of', () => {
       // To the cent, which is the smallest thing anybody can hand over.
       expect(sentFor(dollarSale, f).usd + som / RATE).toBeCloseTo(20, 2);
     }
+  });
+});
+
+/**
+ * **What ticking the box fills in**, added 2026-11-27 on the owner's ask: *"when Bank o'tkazmasi is
+ * chosen, its field should be prefilled. and when unticked again, the amount should behave as it is
+ * now."*
+ *
+ * Two halves, and the second is the load-bearing one. The prefill writes **only**
+ * `transfer_amount`; it does not touch the money boxes, so unticking still just drops the transfer
+ * and `Naqd (so'm)` returns to the full som by itself. An earlier version of this control restored
+ * a `uzs` the tick had overwritten, and that is the behaviour the owner reported on 2026-11-12 as
+ * making the amount due look as though it moved.
+ */
+describe('what ticking Bank o\'tkazmasi offers', () => {
+  const usdSale = {
+    id: 702,
+    quantity: 1,
+    selling_price: 408,
+    total_amount: 408,
+    sale_currency: 'USD',
+    sale_type: 'bought_from_shop',
+  };
+
+  const prefill = (f, sale = soumSale, rate = RATE) => meta(f, sale, rate).transferPrefillSom;
+
+  test('with nothing typed it offers the whole price', () => {
+    /**
+     * ⚠️ **The case the first implementation got wrong, and a probe is what found it.**
+     *
+     * This is the ordinary transfer sale -- the customer takes the goods and the bank pays later --
+     * and it is why the control sits outside the shortfall block at all. Built on `meta.gap`, the
+     * prefill was `undefined` here, because nothing typed short-circuits
+     * `computePaymentDifferenceMeta` before `gap` is computed. Both branches look like they return
+     * a payment, so reading the code did not show it.
+     */
+    expect(prefill(form())).toBe(1000000);
+  });
+
+  test('it offers what is still unpaid, not the whole price', () => {
+    // The owner's decision, shown the case that decides it: offering 1,000,000 here would name
+    // more than the gap and the form would refuse the sale the prefill was meant to speed up.
+    expect(prefill(form({ uzs: '200000' }))).toBe(800000);
+  });
+
+  test('a sale already settled in full offers nothing', () => {
+    /**
+     * **The money boxes hold the sale's total, bank share included** -- the convention this module
+     * documents at the top. So a mixed sale arrives here with the full som typed and a gap of
+     * zero, and how much of it the customer is wiring is genuinely unknowable. A blank box is the
+     * honest answer; a guess would be a figure nobody chose.
+     */
+    expect(prefill(form({ uzs: '1000000' }))).toBeNull();
+  });
+
+  test('a typed discount comes off', () => {
+    expect(
+      prefill(form({ balance_shortfall_type: 'discount', balance_shortfall_amount: '100000' })),
+    ).toBe(900000);
+  });
+
+  test('a typed nasiya figure comes off', () => {
+    // A commitment somebody made. The wire covers what is left of the price beside it.
+    expect(prefill(form({ apply_credit: true, credit_amount: '300000' }))).toBe(700000);
+  });
+
+  test('a nasiya box ticked and left blank does not', () => {
+    /**
+     * ⚠️ The asymmetry, and it is the existing design rather than a special case. An unnamed credit
+     * means "whatever is left" and `creditAmount` already recomputes itself around the wire, so
+     * subtracting that default here would offer **zero** every time both boxes were on -- a
+     * prefill of nothing on the one sale that needs two figures.
+     */
+    expect(prefill(form({ apply_credit: true }))).toBe(1000000);
+  });
+
+  test('a dollar sale is offered the som the price is worth today', () => {
+    // $408 at 12 000. The wire is always som -- one bank account, one currency -- so the price has
+    // to be valued before it can be offered at all.
+    expect(prefill(form(), usdSale)).toBe(4896000);
+  });
+
+  test('a dollar sale with no rate yet is left blank', () => {
+    // There is no honest figure, and `transferNeedsRate` is what tells the cashier why.
+    expect(prefill(form(), usdSale, 0)).toBeNull();
+  });
+
+  test('the figure offered is always whole som', () => {
+    /**
+     * Rounded **down**, which is the direction that matters: the server caps the wire at the gap,
+     * so rounding up could refuse the very press this exists to make easy. What rounding down
+     * leaves behind is at most one som, which `_drop_dust` already treats as not a debt.
+     */
+    const odd = { ...usdSale, selling_price: 408.33, total_amount: 408.33 };
+    const offered = prefill(form(), odd, 11973.44);
+    expect(Number.isInteger(offered)).toBe(true);
+    expect(offered).toBe(Math.floor(408.33 * 11973.44));
+  });
+
+  test('a som sale with tiyin on it is still offered whole som', () => {
+    /**
+     * ⚠️ **Not a hypothetical, and a mutation killing zero tests is what sent me to check.**
+     *
+     * I had assumed a som due could not carry a fraction, because the whole-som rule refuses one
+     * on the way in. That rule shipped in slice 18; every sale rung up before it could carry
+     * tiyin, and the owner's own report that opened that slice was this figure exactly --
+     * *"in the sales, if the uzs amount is decimal, such as 190 000.50, it proceeds."*
+     *
+     * So the floor on the som branch is load-bearing on real data: offering 190 000.5 would put a
+     * figure in the box that the server refuses, on a sale the cashier cannot otherwise finish.
+     */
+    const oldSale = {
+      ...soumSale,
+      selling_price: 190000.5,
+      total_amount: 190000.5,
+    };
+    expect(prefill(form(), oldSale)).toBe(190000);
+  });
+
+  test('it never offers more than is owed', () => {
+    // The property behind every case above, asserted directly so a future change to the
+    // arithmetic cannot drift past it.
+    for (const typed of ['', '1', '200000', '999999', '1000000']) {
+      const offered = prefill(form({ uzs: typed }));
+      if (offered != null) {
+        expect(offered).toBeLessThanOrEqual(1000000 - (parseFloat(typed) || 0));
+      }
+    }
+  });
+
+  test('a sale that owes nothing at all offers nothing', () => {
+    expect(transferPrefillSomFor({ due: 0, paid: 0, sc: 'UZS' }, {}, RATE)).toBeNull();
+    expect(transferPrefillSomFor({ due: null, paid: null, sc: 'UZS' }, {}, RATE)).toBeNull();
+    expect(transferPrefillSomFor(undefined, {}, RATE)).toBeNull();
   });
 });

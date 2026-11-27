@@ -19,6 +19,7 @@ import ActionButton from '../components/ActionButton';
 import TableDownloadButton from '../components/TableDownloadButton';
 import SimpleImportModal from '../components/SimpleImportModal';
 import { fixedAssetImportApi } from '../utils/simpleImportApi';
+import { todayInAppZone } from '../utils/appTimeZone';
 
 const CATEGORY_VALUES = [
   'vehicle',
@@ -79,7 +80,7 @@ const FixedAssets = () => {
   const [form, setForm] = useState({
     name: '',
     category: 'other',
-    purchase_date: new Date().toISOString().slice(0, 10),
+    purchase_date: todayInAppZone(),
     purchase_cost: '',
     currency: 'USD',
     current_value: '',
@@ -211,7 +212,7 @@ const FixedAssets = () => {
       setForm({
         name: '',
         category: 'other',
-        purchase_date: new Date().toISOString().slice(0, 10),
+        purchase_date: todayInAppZone(),
         purchase_cost: '',
         currency: 'USD',
         current_value: '',
@@ -422,7 +423,7 @@ const FixedAssets = () => {
                 <input
                   type="date"
                   required
-                  max={new Date().toISOString().slice(0, 10)}
+                  max={todayInAppZone()}
                   value={form.purchase_date}
                   onChange={(e) => setForm({ ...form, purchase_date: e.target.value })}
                 />

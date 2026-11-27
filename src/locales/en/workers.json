@@ -24,13 +24,9 @@
     "month": "Month",
     "period": "Period",
     "totalSales": "Total Sales",
-    "completedSales": "Completed Sales",
-    "reservedSales": "Reserved Sales",
-    "pendingSales": "Pending Sales",
     "totalAmountCompleted": "Total Amount (Completed)",
     "reservedAmount": "Reserved Amount",
     "depositsReceived": "Deposits Received",
-    "mixedCurrencyHint": "May mix UZS and USD",
     "salesDetails": "Sales Details",
     "noSales": "No sales found for this period",
     "noSalesman": "No salesman found matching this worker name. Performance statistics are only available for salesmen.",
@@ -51,7 +47,8 @@
     "history": "Transaction History",
     "noRows": "No transactions found",
     "salary": "Salary",
-    "lunch": "Lunch"
+    "lunch": "Lunch",
+    "prepaymentsHint": "Counted from salary rows whose notes contain “advance”, “prepayment” or a similar word."
   },
   "tableCols": {
     "date": "Date",
@@ -69,5 +66,18 @@
   "notifications": {
     "performanceFailed": "Error fetching worker performance",
     "transactionsFailed": "Error fetching worker transactions"
+  },
+  "filters": {
+    "title": "Filter by period",
+    "from": "From",
+    "to": "To",
+    "reset": "Clear",
+    "hint": "For a single day put the same date in both boxes; for a month or a year pick its first and last day. Left empty, this covers all time."
+  },
+  "period": {
+    "all": "All time",
+    "range": "{{from}} – {{to}}",
+    "since": "since {{from}}",
+    "until": "until {{to}}"
   }
 }

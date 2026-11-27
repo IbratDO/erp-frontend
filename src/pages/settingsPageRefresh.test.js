@@ -113,6 +113,17 @@ const mount = async () => {
 };
 
 const forms = () => Array.from(container.querySelectorAll('form'));
+
+/**
+ * The cards the shop group always renders, each named by the control that identifies it.
+ *
+ * Named rather than counted. These assertions used to say `toHaveLength(2)`, and adding the
+ * timezone card broke five of them while telling nobody which card was missing — a count fails
+ * identically whether a card was added, removed or replaced. The arity checks below derive from
+ * this list, so a fourth card means one line here.
+ */
+const SHOP_CARD_CONTROLS = ['#shop-name', '#nasiya-enabled', '#shop-timezone'];
+const shopCardCount = SHOP_CARD_CONTROLS.length;
 const submitForm = async (index) => {
   await act(async () => {
     forms()[index].dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -120,16 +131,22 @@ const submitForm = async (index) => {
 };
 
 describe('the page is separate cards', () => {
-  it('renders a form for the name and a form for the features', async () => {
+  it('renders one card per question the shop group asks', async () => {
     await mount();
-    expect(forms()).toHaveLength(2);
-    expect(container.querySelector('#shop-name')).not.toBeNull();
-    expect(container.querySelector('#nasiya-enabled')).not.toBeNull();
+    for (const control of SHOP_CARD_CONTROLS) {
+      expect(container.querySelector(control)).not.toBeNull();
+    }
+    expect(forms()).toHaveLength(shopCardCount);
   });
 
   it('each card carries its own save button', async () => {
+    /**
+     * One Save per card is the whole design of this page: the name, what the shop does, and its
+     * timezone are three unrelated decisions, and a shared button would mean one press committed
+     * all three — so abandoning a half-typed name would abandon a timezone choice with it.
+     */
     await mount();
-    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(2);
+    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(shopCardCount);
   });
 });
 
@@ -139,19 +156,19 @@ describe('the payment provider card', () => {
     // merchant secret, so a card they can only be told off for opening is worse than no card.
     await mount();
     expect(container.querySelector('#click-service-id')).toBeNull();
-    expect(forms()).toHaveLength(2);
+    expect(forms()).toHaveLength(shopCardCount);
   });
 
   it('appears for a role that may, one card per provider, each with its own save', async () => {
-    // Four forms now: the shop name, the features, and one credentials card per provider. Each
-    // provider has its own Save because each has its own row -- a failed Payme save must not paint
-    // an error across the Click card.
+    // The shop group's cards, plus one credentials card per provider. Each provider has its own
+    // Save because each has its own row -- a failed Payme save must not paint an error across the
+    // Click card.
     mockGet({ clickAccess: true });
     await mount();
     expect(container.querySelector('#click-service-id')).not.toBeNull();
     expect(container.querySelector('#payme-cashbox-id')).not.toBeNull();
-    expect(forms()).toHaveLength(4);
-    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(4);
+    expect(forms()).toHaveLength(shopCardCount + 2);
+    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(shopCardCount + 2);
   });
 
   it('asks each provider only for the fields it actually has', async () => {
@@ -168,7 +185,10 @@ describe('the payment provider card', () => {
     // The same property the other two cards have, and the reason all three are separate PATCHes.
     mockGet({ clickAccess: true });
     await mount();
-    await submitForm(2);
+    // The first provider card sits straight after the shop group's own cards. Hand-numbered, this
+    // index silently became the timezone card when that one shipped, and the test then asserted
+    // that a timezone save posts to the Click endpoint.
+    await submitForm(shopCardCount);
     const [url, body] = api.patch.mock.calls[0];
     expect(url).toBe('/settings/payment-providers/click/');
     expect(body).not.toHaveProperty('shop_name');

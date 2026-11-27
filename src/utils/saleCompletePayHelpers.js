@@ -618,6 +618,64 @@ export function buildPaymentFormDataFromSale(sale, cbuRate) {
  * Payment difference after optional manual discount.
  * remaining = paid - (due - discount); negative = underpayment still unexplained without FX.
  */
+/**
+ * What ticking **Bank o'tkazmasi** fills into the som box, or `null` to leave it alone.
+ *
+ * The owner's ask of 2026-11-27: the figure should be there rather than typed, and unticking must
+ * behave exactly as it did before.
+ *
+ * **It is what is still unpaid, not the whole price** -- his decision, taken on the case that
+ * decides it. On a 1,000,000 sale with 200,000 already in the som box, offering the whole price
+ * would name more than the gap, the form would refuse the sale, and the cashier would have to
+ * correct a number the form had just put there. A prefill that creates an error is worse than a
+ * blank box.
+ *
+ * **Read off `due` and `paid` rather than off `gap`**, and that is the whole reason this is its own
+ * function. `gap` lives past a short-circuit that fires when nothing has been typed -- which is
+ * precisely the transfer sale, the customer taking the goods and the bank paying later. Computed
+ * from `gap`, the prefill was `undefined` in the one flow it exists for, and only a probe showed
+ * it: reading the code, both branches look like they return a payment.
+ *
+ * **Only *typed* shares are subtracted.** A nasiya box ticked and left blank means "whatever is
+ * left", and `creditAmount` already recomputes itself around the wire; subtracting that default
+ * here would offer zero every time both boxes were on. A figure somebody actually typed is a
+ * commitment, so the wire leaves it alone.
+ *
+ * **Floor, never ceil.** The server caps the wire at the gap, so rounding up could refuse the very
+ * press this exists to make easy, while rounding down leaves at most one som -- which `_drop_dust`
+ * already treats as not a debt. On a som sale the figure is whole anyway and nothing moves.
+ *
+ * `null` on a sale that owes nothing, and on a dollar sale whose CBU rate has not arrived: there is
+ * no honest figure to offer, and `transferNeedsRate` already explains the second.
+ */
+export function transferPrefillSomFor(base, paymentFormData, cbuRate) {
+  const due = Number(base?.due);
+  if (!Number.isFinite(due) || due <= 0) return null;
+
+  const paidRaw = Number(base?.paid);
+  const paid = Number.isFinite(paidRaw) ? paidRaw : 0;
+
+  const typed = (key) => {
+    const n = parseFloat(paymentFormData?.[key]);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  // The discount's figure lives under the shortfall keys, not under a `discount_amount`.
+  const discount =
+    paymentFormData?.balance_shortfall_type === 'discount'
+      ? typed('balance_shortfall_amount')
+      : 0;
+  const credit = paymentFormData?.apply_credit ? typed('credit_amount') : 0;
+
+  const unpaid = due - paid - discount - credit;
+  const sc = (base?.sc || 'USD').toUpperCase();
+  const tol = sc === 'UZS' ? 1 : PAYMENT_SHORTFALL_TOLERANCE;
+  if (!(unpaid > tol)) return null;
+
+  if (sc === 'UZS') return Math.floor(unpaid);
+  const rate = Number(cbuRate);
+  return Number.isFinite(rate) && rate > 0 ? Math.floor(unpaid * rate) : null;
+}
+
 export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
   const raw = computePaymentShortfallMeta(sale, paymentFormData, cbuRate);
   // Independent of the discount, and of the conversion difference. All three can explain parts
@@ -656,6 +714,10 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
       // loading (`mixed`) — neither is a missing answer.
       differenceNeedsClassification: !base.mixed && base.due != null && base.due > 0,
       requiredChange: null,
+      // **This branch is the transfer sale's branch**, so the prefill has to be here and not only
+      // below. Nothing typed is how a bank-paid sale starts, and that is what sends a payment
+      // through here rather than through the arithmetic underneath.
+      transferPrefillSom: transferPrefillSomFor(base, paymentFormData, cbuRate),
     };
   }
   const wantDiscount = paymentFormData.balance_shortfall_type === 'discount';
@@ -858,6 +920,7 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
     transferWithNothingOwing,
     transferAmountMissing,
     transferNotWholeSom,
+    transferPrefillSom: transferPrefillSomFor(base, paymentFormData, cbuRate),
     gap,
     differenceNeedsClassification,
     needsAdditionalProfitConfirm,

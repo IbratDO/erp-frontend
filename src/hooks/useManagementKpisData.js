@@ -9,6 +9,7 @@ export default function useManagementKpisData({
   topProductsGranularity,
   marketingCustomerGranularity,
   inventoryValueGranularity,
+  salesIncomeGranularity,
   enabled,
   marketingOnly = false,
   errorMessage = 'Failed to load management KPIs',
@@ -30,6 +31,7 @@ export default function useManagementKpisData({
       top_products_granularity: topProductsGranularity,
       marketing_customer_granularity: marketingCustomerGranularity,
       inventory_value_granularity: inventoryValueGranularity,
+      sales_income_granularity: salesIncomeGranularity,
       include_turnover: false,
     };
     try {
@@ -72,7 +74,7 @@ export default function useManagementKpisData({
     // of this list changes the local state, re-renders, and shows the same data back. The
     // linter caught `inventoryValueGranularity` missing, which would have been a toggle that
     // visibly moves and does nothing.
-    marketingCustomerGranularity, inventoryValueGranularity,
+    marketingCustomerGranularity, inventoryValueGranularity, salesIncomeGranularity,
     enabled, marketingOnly, errorMessage,
   ]);
 

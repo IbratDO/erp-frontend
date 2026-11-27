@@ -12,6 +12,7 @@ import AmountInput from '../components/AmountInput';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
+import { appZoneYear, todayInAppZone, zonedParts, zonedStartOfDay } from '../utils/appTimeZone';
 
 const EMPTY_FILTERS = {
   employee: '',
@@ -47,7 +48,7 @@ const Jarimalar = () => {
     amount: '',
     currency: 'USD',
     reason: '',
-    penalty_date: new Date().toISOString().slice(0, 10),
+    penalty_date: todayInAppZone(),
   });
 
   const managerOptionLabel = useCallback(
@@ -98,10 +99,13 @@ const Jarimalar = () => {
       if (filters.currency && (p.currency || 'USD') !== filters.currency) return false;
       if (filters.created_by && String(p.created_by) !== filters.created_by) return false;
       if (filters.year || filters.month) {
-        const d = p.penalty_date ? new Date(p.penalty_date) : null;
+        const d = p.penalty_date ? zonedStartOfDay(p.penalty_date) : null;
         if (!d || Number.isNaN(d.getTime())) return false;
-        if (filters.year && d.getFullYear().toString() !== filters.year) return false;
-        if (filters.month && (d.getMonth() + 1).toString() !== filters.month) return false;
+        // The shop's year and month, so the same penalty lands in the same month whoever opens
+        // the page. `penalty_date` is a bare date, so it is read as the shop's own day.
+        const t = zonedParts(d);
+        if (filters.year && String(t.year) !== filters.year) return false;
+        if (filters.month && String(t.month) !== filters.month) return false;
       }
       return true;
     });
@@ -128,7 +132,7 @@ const Jarimalar = () => {
       amount: '',
       currency: 'USD',
       reason: '',
-      penalty_date: new Date().toISOString().slice(0, 10),
+      penalty_date: todayInAppZone(),
     });
     setShowForm(true);
   };
@@ -329,7 +333,7 @@ const Jarimalar = () => {
               >
                 <option value="">{t('filters.allYears')}</option>
                 {Array.from({ length: 10 }, (_, i) => {
-                  const year = new Date().getFullYear() - i;
+                  const year = appZoneYear() - i;
                   return (
                     <option key={year} value={year.toString()}>
                       {year}

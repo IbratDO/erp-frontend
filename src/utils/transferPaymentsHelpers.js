@@ -1,3 +1,4 @@
+import { appZoneDateKey } from './appTimeZone';
 /**
  * To'lovlar nazorati — Perechisleniye: the arithmetic and the refusals, kept out of the page.
  *
@@ -69,10 +70,16 @@ export function receiptRefusal(row, { amount, valueDate } = {}, today = new Date
   return null;
 }
 
-/** Today as the server writes it. Local, not UTC: `toISOString` is a day out after 19:00 here. */
+/**
+ * Today as the server writes it, at **the shop's** clock.
+ *
+ * The docstring here used to read *"Local, not UTC: `toISOString` is a day out after 19:00 here"* --
+ * correct about the fault and one step short of the fix. `toISOString` is UTC and a day out after
+ * 19:00 Tashkent; the browser's local parts are a day out for anybody who is not in Tashkent. Only
+ * the shop's own zone is right for both.
+ */
 export function isoDate(when = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`;
+  return appZoneDateKey(when);
 }
 
 /**

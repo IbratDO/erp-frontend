@@ -16,6 +16,7 @@ import {
 import { CHART_PALETTE, round1 } from '../utils/dashboardAnalytics';
 import { FOUNDER_LEVEL_ROLES } from '../utils/permissions';
 import useAppTranslation from '../hooks/useAppTranslation';
+import { appZoneYear } from '../utils/appTimeZone';
 import {
   axisTick,
   axisWidth,
@@ -96,7 +97,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
   const [loading, setLoading] = useState(false);
   const [turnoverLoading, setTurnoverLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(appZoneYear());
   const [month, setMonth] = useState('');
   const [expensesGranularity, setExpensesGranularity] = useState('monthly');
   const [marketingGranularity, setMarketingGranularity] = useState('weekly');

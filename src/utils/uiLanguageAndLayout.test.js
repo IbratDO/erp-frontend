@@ -172,3 +172,58 @@ describe('the packaging editor stays inside its cell', () => {
     expect(row).not.toMatch(/overflow: 'hidden'/);
   });
 });
+
+describe('one shortfall panel, not three', () => {
+  /**
+   * ⚠️ The structural cause of the two forms looking different.
+   *
+   * `ShortfallClassificationFields` was written to be the single implementation — its own
+   * docstring says "keeping one implementation is what stops a gap from being silently booked as
+   * customer debt on whichever form forgot it" — and two forms had quietly grown their own copy
+   * anyway. So when the spacing, the missing figure, the option order and the capitalisation
+   * were fixed on 2026-11-25, **the fixes reached only the forms using the shared one**, and the
+   * till kept every defect. The owner saw the two screens differ and asked for them matched.
+   */
+  const files = ['components/SaleCompletePayForm.jsx', 'pages/Sales.js'];
+
+  it.each(files)('%s does not carry its own copy of the options', (file) => {
+    const code = read(file)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    // **The pair is the signature of a copy**: discount and conversion difference are what the
+    // shared panel draws, and a file drawing both is drawing the panel again.
+    //
+    // `creditOption` on its own is not, and Sell-reserved legitimately has one: a reserved item
+    // can be taken wholly on credit with nothing typed, which the shortfall panel never sees, so
+    // that form offers credit outside the panel and passes `allowCredit={false}` into it.
+    const copySignature = [
+      'completePay.discountOption', 'completePay.conversionDifferenceOption',
+    ];
+    const present = copySignature.filter((k) => code.includes(k));
+    expect(present).toEqual([]);
+  });
+
+  it('Complete & Pay renders the shared panel', () => {
+    const code = read('components/SaleCompletePayForm.jsx');
+    expect(code).toMatch(/import ShortfallClassificationFields from '\.\/ShortfallClassificationFields'/);
+    expect(code).toMatch(/<ShortfallClassificationFields/);
+  });
+
+  it('it keeps its own rule about Bepul, on the setter rather than in a copy', () => {
+    // Choosing any of the three answers means the sale is not a giveaway, and the server refuses
+    // a sale that claims to be both. That rule is this form's, because Bepul is this form's —
+    // so it rides on the setter and the shared panel stays general.
+    const code = read('components/SaleCompletePayForm.jsx');
+    expect(code).toMatch(/const setShortfallForm/);
+    expect(code).toMatch(/apply_giveaway: false/);
+    expect(code).toMatch(/setForm=\{setShortfallForm\}/);
+  });
+
+  it('Bepul itself is still on the form', () => {
+    // ⚠️ It sits inside the range the swap replaced and was removed with it. Restored, and
+    // pinned here: the giveaway is a whole feature, and losing it would not fail anything else.
+    const code = read('components/SaleCompletePayForm.jsx');
+    expect(code).toMatch(/completePay\.giveawayOption/);
+    expect(code).toMatch(/applyGiveawayToggle\(paymentFormData/);
+  });
+});

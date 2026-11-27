@@ -4,14 +4,21 @@ import {
   readCachedShopSettings,
   writeCachedShopSettings,
 } from '../utils/shopIdentity';
+import { setAppTimeZone } from '../utils/appTimeZone';
 
 /**
  * The shop's own settings, available to the whole app — including before anyone signs in.
  *
  * **Why this sits outside `AuthProvider`.** The login screen shows the shop's name, and whoever is
  * looking at the login screen has no token. So the first fetch goes to `/settings/public/`, which
- * answers anonymously with the name and nothing else. Once somebody is signed in, `refreshSettings`
- * reads `/settings/` for the whole row — the address and phone the settings page edits.
+ * answers anonymously with the shop's name and its timezone. Once somebody is signed in,
+ * `refreshSettings` reads `/settings/` for the whole row — the address and phone the settings page
+ * edits.
+ *
+ * **The timezone is on the public route deliberately.** Every date in the app is formatted in it,
+ * so behind `/settings/` every timestamp would render in the browser's zone until a signed-in
+ * request landed and then visibly jump — a figure that corrects itself teaches the reader not to
+ * trust it. `ShopSettingsPublicSerializer` carries the same argument.
  *
  * The cache in localStorage is not an optimisation. It is what makes a failed request harmless: a
  * cold start with no network still knows what the shop is called, so a chek still prints a name.
@@ -38,8 +45,8 @@ export const SettingsProvider = ({ children }) => {
       const { data } = await api.get(url);
       if (!data || typeof data !== 'object') return null;
       setSettings((prev) => {
-        // Merged, not replaced: the public route carries only `shop_name`, and overwriting a full
-        // row with it would drop the address and phone every time this ran.
+        // Merged, not replaced: the public route carries only the name and the timezone, and
+        // overwriting a full row with it would drop the address and phone every time this ran.
         const next = { ...(prev || {}), ...data };
         writeCachedShopSettings(next);
         return next;
@@ -74,6 +81,17 @@ export const SettingsProvider = ({ children }) => {
       cancelled = true;
     };
   }, [refreshPublicSettings]);
+
+  // The one place the shop's timezone is handed to the date formatters.
+  //
+  // They are plain functions called from forty-odd files, so they cannot read this context; they
+  // read a module variable instead, which this sets. `appTimeZone` seeds itself from the
+  // localStorage cache at import time, so the first paint of a cold start is already right and this
+  // effect usually confirms rather than corrects. A zone `Intl` cannot use is ignored there, not
+  // stored, so a mistyped settings row cannot make every date on every page throw.
+  useEffect(() => {
+    setAppTimeZone(settings?.timezone);
+  }, [settings?.timezone]);
 
   // The browser tab. `public/index.html` ships a static <title> that cannot read the database, so
   // the shop's name has to be applied here, at runtime, once we know it.

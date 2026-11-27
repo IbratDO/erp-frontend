@@ -19,6 +19,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import useAppTranslation from '../hooks/useAppTranslation';
 import { formatAppDate } from '../utils/localeFormat';
 import './Dashboard.css';
+import { appZoneYear } from '../utils/appTimeZone';
 
 function KpiCard({ label, value, sub }) {
   return (
@@ -41,7 +42,7 @@ const DashboardLegacy = () => {
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(appZoneYear());
   const [month, setMonth] = useState('');
   const [crossFilter, setCrossFilter] = useState(EMPTY_CROSS_FILTER);
   // Changes what each weekday bar is an average *of* — months, or single weeks. The bars

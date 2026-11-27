@@ -6,6 +6,7 @@ import PeriodLockPanel from '../components/PeriodLockPanel';
 import FilterPanel from '../components/FilterPanel';
 import { formatAppNumber } from '../utils/localeFormat';
 import './TablePage.css';
+import { appZoneYear } from '../utils/appTimeZone';
 
 function fmtUsd(n, formatAppNumberFn) {
   const v = parseFloat(n) || 0;
@@ -182,7 +183,7 @@ const BalanceSheet = () => {
             >
               <option value="">{t('filters.emptyOption')}</option>
               {Array.from({ length: 10 }, (_, i) => {
-                const y = new Date().getFullYear() - i;
+                const y = appZoneYear() - i;
                 return (
                   <option key={y} value={String(y)}>
                     {y}

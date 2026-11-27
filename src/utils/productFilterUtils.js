@@ -1,3 +1,4 @@
+import { appZoneMonthOf, appZoneYearOf } from './appTimeZone';
 /** Case-insensitive partial text match for searchable / free-text filters. */
 export function matchesPartialText(fieldValue, filterValue) {
   const q = String(filterValue ?? '').trim();
@@ -95,7 +96,7 @@ export function getCascadedDateOptions(items, filters, dateAccessor, detailAcces
     if (!matchesProductFilters(item)) return false;
     if (extraRowFilter && !extraRowFilter(item)) return false;
     if (filters.month) {
-      const m = new Date(dateAccessor(item)).getMonth() + 1;
+      const m = appZoneMonthOf(dateAccessor(item));
       if (m.toString() !== filters.month) return false;
     }
     return true;
@@ -105,18 +106,18 @@ export function getCascadedDateOptions(items, filters, dateAccessor, detailAcces
     if (!matchesProductFilters(item)) return false;
     if (extraRowFilter && !extraRowFilter(item)) return false;
     if (filters.year) {
-      const y = new Date(dateAccessor(item)).getFullYear();
+      const y = appZoneYearOf(dateAccessor(item));
       if (y.toString() !== filters.year) return false;
     }
     return true;
   });
 
   const years = [...new Set(
-    baseForYear.map((item) => new Date(dateAccessor(item)).getFullYear().toString()),
+    baseForYear.map((item) => String(appZoneYearOf(dateAccessor(item)))),
   )].sort((a, b) => b.localeCompare(a));
 
   const months = [...new Set(
-    baseForMonth.map((item) => (new Date(dateAccessor(item)).getMonth() + 1).toString()),
+    baseForMonth.map((item) => String(appZoneMonthOf(dateAccessor(item)))),
   )].sort((a, b) => Number(a) - Number(b));
 
   return { years, months };

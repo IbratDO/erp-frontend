@@ -54,6 +54,7 @@ import useAppTranslation from '../hooks/useAppTranslation';
 import useManagementKpisData from '../hooks/useManagementKpisData';
 import { formatAppDate } from '../utils/localeFormat';
 import './Dashboard.css';
+import { appZoneYear } from '../utils/appTimeZone';
 
 function KpiCard({ label, value, sub }) {
   return (
@@ -208,7 +209,7 @@ const DashboardModern = () => {
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(appZoneYear());
   const [month, setMonth] = useState('');
   const [crossFilter, setCrossFilter] = useState(EMPTY_CROSS_FILTER);
   const [activeTab, setActiveTab] = useState(TAB_OVERALL);
@@ -225,6 +226,9 @@ const DashboardModern = () => {
   // Ombor's inventory-value chart. Monthly by default: a year of month-end values is what
   // answers "is the shelf growing", and the weekly view is for looking closely at a few weeks.
   const [inventoryValueGranularity, setInventoryValueGranularity] = useState('monthly');
+  // Finance tab's sales-income chart. Monthly by default: the chart it replaced had no picker
+  // and showed the twelve months of the year, so nothing moves for somebody who never touches it.
+  const [salesIncomeGranularity, setSalesIncomeGranularity] = useState('monthly');
   // Both margin series arrive in one payload, so this only picks which to draw — no refetch.
   const [managerMarginGranularity, setManagerMarginGranularity] = useState('monthly');
   // Changes what each weekday bar is an average *of* — months, or single weeks. The bars stay
@@ -276,6 +280,7 @@ const DashboardModern = () => {
     topProductsGranularity,
     marketingCustomerGranularity,
     inventoryValueGranularity,
+    salesIncomeGranularity,
     enabled: canViewMarketing,
     marketingOnly: mgmtMarketingOnly,
     errorMessage: t('mgmt.loadError', { ns: 'dashboard' }),
@@ -586,6 +591,7 @@ const DashboardModern = () => {
             data={mgmtData}
             expensesGranularity={expensesGranularity}
             setExpensesGranularity={setExpensesGranularity}
+            onSalesIncomeGranularityChange={setSalesIncomeGranularity}
           />
         </section>
       )}

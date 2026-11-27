@@ -55,6 +55,7 @@ import Modal, { WIDE } from '../components/Modal';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import FilterPanel from '../components/FilterPanel';
 import TableDownloadButton from '../components/TableDownloadButton';
+import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
 
 const categoryTypeLabel = (value, t) =>
   sharedCategoryTypeLabel(value, (key, opts) => t(key, { ns: 'orders', ...opts }));
@@ -942,13 +943,15 @@ const Orders = () => {
     // when the goods turned up.
     if (filters.year) {
       filtered = filtered.filter(order => {
-        const orderYear = new Date(order.created_at).getFullYear();
+      // At the shop's clock: a row stamped near midnight belongs to the same month for
+      // everybody, rather than to whichever month the reader's own calendar was on.
+        const orderYear = appZoneYearOf(order.created_at);
         return orderYear.toString() === filters.year;
       });
     }
     if (filters.month) {
       filtered = filtered.filter(order => {
-        const orderMonth = new Date(order.created_at).getMonth() + 1;
+        const orderMonth = appZoneMonthOf(order.created_at);
         return orderMonth.toString() === filters.month;
       });
     }
@@ -4263,11 +4266,11 @@ const Orders = () => {
             onFiltersChange={setFilters}
             options={getCascadedFilterOptions(orders, filters, (o) => o.product_detail, null, (order, _excl) => {
               if (filters.year) {
-                const y = new Date(order.created_at).getFullYear().toString();
+                const y = String(appZoneYearOf(order.created_at));
                 if (y !== filters.year) return false;
               }
               if (filters.month) {
-                const m = (new Date(order.created_at).getMonth() + 1).toString();
+                const m = String(appZoneMonthOf(order.created_at));
                 if (m !== filters.month) return false;
               }
               return true;

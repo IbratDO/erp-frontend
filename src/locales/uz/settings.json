@@ -10,7 +10,10 @@
     "nasiya": "Nasiya savdo",
     "nasiyaHint": "O‘chirilsa, yangi nasiya ochilmaydi va Qarzdorlik bo‘limi barcha qarzlar to‘langach yo‘qoladi. Mavjud qarzlar ko‘rinib turadi va ularni yig‘ish mumkin.",
     "posCustomer": "Kassada mijoz majburiy",
-    "posCustomerHint": "Yoqilgan bo'lsa, Kassada mijoz tanlanmaguncha savdoni boshlab bo'lmaydi. O'chirilsa, savdo mijozsiz ham yozilishi mumkin. Nasiya savdo uchun mijoz har holda shart — egasi noma'lum qarzni undirib bo'lmaydi."
+    "posCustomerHint": "Yoqilgan bo'lsa, Kassada mijoz tanlanmaguncha savdoni boshlab bo'lmaydi. O'chirilsa, savdo mijozsiz ham yozilishi mumkin. Nasiya savdo uchun mijoz har holda shart — egasi noma'lum qarzni undirib bo'lmaydi.",
+    "timeZone": "Do‘kon vaqt mintaqasi",
+    "timeZoneHint": "O‘zgartirilgandan keyin barcha sana va vaqtlar shu mintaqada ko‘rsatiladi. Yozib olingan ma’lumotlar o‘zgarmaydi — faqat o‘qilishi o‘zgaradi, shuning uchun kunlik va haftalik hisobotlar bir oz siljishi mumkin.",
+    "timeZoneUnset": "Tanlanmagan (GMT+5 — Toshkent)"
   },
   "errors": {
     "loadFailed": "Sozlamalarni yuklab bo‘lmadi.",
@@ -75,5 +78,7 @@
     "shop": "Do‘kon",
     "payments": "To‘lov tizimlari",
     "danger": "Xavfli amallar"
-  }
+  },
+  "timeZoneTitle": "Vaqt mintaqasi",
+  "timeZoneIntro": "Butun dastur shu mintaqa vaqtida ishlaydi — ekranda ko‘rinadigan har bir sana va vaqt, hisobotlardagi kunlar, hamda formalarda avtomatik qo‘yiladigan sana. Dasturni qaysi davlatdan ochganingizga bog‘liq emas."
 }

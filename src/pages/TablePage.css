@@ -978,6 +978,7 @@
 .filter-field select,
 .filter-field input[type="text"],
 .filter-field input[type="search"],
+.filter-field input[type="date"],
 .filter-field input[type="number"] {
   box-sizing: border-box;
   padding: 4px 8px;
@@ -2035,6 +2036,7 @@ input.batch-sale-lines__control[type='number']::-webkit-outer-spin-button {
   .filter-field select,
   .filter-field input[type="text"],
   .filter-field input[type="search"],
+  .filter-field input[type="date"],
   .filter-field input[type="number"] {
     max-width: none;
     width: 100%;

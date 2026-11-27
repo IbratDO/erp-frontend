@@ -8,6 +8,7 @@ import './TablePage.css';
 import SortableTh from '../components/SortableTh';
 import FilterPanel from '../components/FilterPanel';
 import { useClientTableSort } from '../utils/tableSort';
+import { appZoneYear } from '../utils/appTimeZone';
 
 const PROFIT_LOSS_SALE_SORT_ACCESSORS = {
   sale_id: (item) => Number(item.sale_id) || 0,
@@ -83,7 +84,7 @@ const ProfitLoss = () => {
         } else if (filter.year) {
           params.append('year', filter.year);
         } else if (filter.month) {
-          const currentYear = new Date().getFullYear();
+          const currentYear = appZoneYear();
           params.append('year', currentYear);
           params.append('month', filter.month);
         }
@@ -152,7 +153,7 @@ const ProfitLoss = () => {
             >
               <option value="">{t('filters.allYears')}</option>
               {Array.from({ length: 10 }, (_, i) => {
-                const year = new Date().getFullYear() - i;
+                const year = appZoneYear() - i;
                 return (
                   <option key={year} value={year.toString()}>
                     {year}

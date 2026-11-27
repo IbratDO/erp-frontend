@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import api from '../utils/api';
 import { usePermissions } from '../hooks/usePermissions';
 import './PeriodLockPanel.css';
+import { todayInAppZone } from '../utils/appTimeZone';
 
 /**
  * How far the books are closed, and — for whoever may — the control to move the line.
@@ -141,7 +142,7 @@ const PeriodLockPanel = () => {
               type="date"
               // The books cannot close through a day that has not happened; the server refuses it
               // too, but offering it would be an invitation to be refused.
-              max={new Date().toISOString().slice(0, 10)}
+              max={todayInAppZone()}
               value={day}
               onChange={(e) => setDay(e.target.value)}
             />

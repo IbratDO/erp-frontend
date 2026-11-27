@@ -27,6 +27,7 @@ import AccountSelect from '../components/AccountSelect';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
+import { appZoneDateKey, appZoneStartOfToday, appZoneYear, zonedStartOfDay } from '../utils/appTimeZone';
 
 /** Pending receivable — sale on-credit remainder or manual other income. */
 function canCollectReceivable(receivable) {
@@ -208,9 +209,13 @@ export function receivableDaysUntilDue(rcv, today = new Date()) {
   if (!due) return null;
   const dueMidnight = dateOnlyToLocalDate(due);
   if (!dueMidnight) return null;
-  // Both sides floored to local midnight, so "days" counts calendar days rather than a
-  // fraction of one — otherwise a debt due tomorrow reads as 0 days from mid-afternoon.
-  const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  // Both sides floored to midnight **at the same clock**, so "days" counts calendar days rather
+  // than a fraction of one — otherwise a debt due tomorrow reads as 0 days from mid-afternoon.
+  //
+  // The shop's clock on both sides, which is the half that was missing: `dueMidnight` comes from
+  // `dateOnlyToLocalDate` and became the shop's midnight when the timezone setting shipped, so a
+  // reader's midnight here would have left the two ends five hours apart and rounded a day out.
+  const todayMidnight = today === undefined ? appZoneStartOfToday() : zonedStartOfDay(appZoneDateKey(today));
   return Math.round((dueMidnight - todayMidnight) / 86400000);
 }
 
@@ -484,7 +489,7 @@ const ReceivablesPayables = () => {
           dateFrom = `${filter.year}-01-01`;
           dateTo = `${filter.year}-12-31`;
         } else if (filter.month) {
-          const currentYear = new Date().getFullYear();
+          const currentYear = appZoneYear();
           dateFrom = `${currentYear}-${filter.month.padStart(2, '0')}-01`;
           const lastDay = new Date(currentYear, parseInt(filter.month), 0).getDate();
           dateTo = `${currentYear}-${filter.month.padStart(2, '0')}-${lastDay}`;
@@ -521,7 +526,7 @@ const ReceivablesPayables = () => {
           dateFrom = `${filter.year}-01-01`;
           dateTo = `${filter.year}-12-31`;
         } else if (filter.month) {
-          const currentYear = new Date().getFullYear();
+          const currentYear = appZoneYear();
           dateFrom = `${currentYear}-${filter.month.padStart(2, '0')}-01`;
           const lastDay = new Date(currentYear, parseInt(filter.month), 0).getDate();
           dateTo = `${currentYear}-${filter.month.padStart(2, '0')}-${lastDay}`;
@@ -1085,7 +1090,7 @@ const ReceivablesPayables = () => {
             >
               <option value="">{t('filters.allYears')}</option>
               {Array.from({ length: 10 }, (_, i) => {
-                const year = new Date().getFullYear() - i;
+                const year = appZoneYear() - i;
                 return (
                   <option key={year} value={year.toString()}>
                     {year}

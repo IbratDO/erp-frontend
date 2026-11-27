@@ -24,13 +24,9 @@
     "month": "Oy",
     "period": "Davr",
     "totalSales": "Jami sotuvlar",
-    "completedSales": "Yakunlangan sotuvlar",
-    "reservedSales": "Band qilingan sotuvlar",
-    "pendingSales": "Kutilayotgan sotuvlar",
     "totalAmountCompleted": "Jami summa (yakunlangan)",
     "reservedAmount": "Band qilingan summa",
     "depositsReceived": "Olingan depozitlar",
-    "mixedCurrencyHint": "UZS va USD aralashishi mumkin",
     "salesDetails": "Sotuv tafsilotlari",
     "noSales": "Bu davrda sotuvlar topilmadi",
     "noSalesman": "Ushbu xodim nomiga mos savdo menejeri topilmadi. Statistika faqat savdo menejerlari uchun mavjud.",
@@ -51,7 +47,8 @@
     "history": "Tranzaksiya tarixi",
     "noRows": "Tranzaksiyalar topilmadi",
     "salary": "Maosh",
-    "lunch": "Tushlik"
+    "lunch": "Tushlik",
+    "prepaymentsHint": "Izohida “oldindan”, “avans” yoki shunga o‘xshash so‘z bo‘lgan maosh yozuvlari bo‘yicha hisoblanadi."
   },
   "tableCols": {
     "date": "Sana",
@@ -69,5 +66,18 @@
   "notifications": {
     "performanceFailed": "Xodim natijasini yuklab bo‘lmadi",
     "transactionsFailed": "Tranzaksiyalarni yuklab bo‘lmadi"
+  },
+  "filters": {
+    "title": "Davr bo‘yicha filtr",
+    "from": "Sanadan",
+    "to": "Sanagacha",
+    "reset": "Tozalash",
+    "hint": "Bir kunni ko‘rish uchun ikkala sanaga bir xil kunni qo‘ying; oy yoki yilni ko‘rish uchun uning birinchi va oxirgi kunini tanlang. Bo‘sh qoldirilsa — barcha davr."
+  },
+  "period": {
+    "all": "Barcha davr",
+    "range": "{{from}} – {{to}}",
+    "since": "{{from}} dan buyon",
+    "until": "{{to}} gacha"
   }
 }

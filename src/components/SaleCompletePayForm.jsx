@@ -3,6 +3,7 @@ import BusyForm, { SubmitButton } from './BusyForm';
 import Modal from './Modal';
 import usePermissions from '../hooks/usePermissions';
 import AmountInput from './AmountInput';
+import ShortfallClassificationFields from './ShortfallClassificationFields';
 import cbuRateLabel from '../utils/cbuRateLabel';
 import ClickChargeModal from './ClickChargeModal';
 import './GatewayUI.css';
@@ -19,7 +20,7 @@ import PaymentMethodRow from './PaymentMethodRow';
 import SaleChangeFields from './SaleChangeFields';
 import TransferClassificationFields from './TransferClassificationFields';
 import api from '../utils/api';
-import { formatDisplayAmount } from '../utils/currencyFormat';
+import { formatDisplayAmount, formatPlainAmount } from '../utils/currencyFormat';
 import useAppTranslation from '../hooks/useAppTranslation';
 import {
   emptyPaymentFormState,
@@ -154,6 +155,24 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
    * the sum back keeps every group-level reading honest: the shortfall, the change and the
    * gateway split all read `paymentFormData.uzs` / `.usd`.
    */
+  /**
+   * The form setter the shortfall panel writes through.
+   *
+   * **Choosing a discount, a conversion difference or credit means the sale is not Bepul**, and
+   * the server refuses a sale that claims to be both. The rule used to live inside this form's
+   * own copy of the panel; the shared panel knows nothing about giveaways, so it rides on the
+   * setter instead -- which is the right place for it anyway, Bepul being this form's feature.
+   */
+  const setShortfallForm = (updater) => {
+    setPaymentFormData((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+      const chose = next.balance_shortfall_type === 'discount'
+        || !!next.apply_credit
+        || !!next.apply_currency_conversion_difference;
+      return chose ? { ...next, apply_giveaway: false } : next;
+    });
+  };
+
   const uzsTypedForLines = parseFloat(paymentFormData.uzs) || 0;
   const usdTypedForLines = parseFloat(paymentFormData.usd) || 0;
 
@@ -255,7 +274,6 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
     canMarkCredit
     && !customerUnknown
     && shortfallMeta.short != null && shortfallMeta.short > changeTol;
-  const onCredit = !!paymentFormData.apply_credit;
   // Bank transfer is offered only where it can actually be taken, and each condition is a
   // decision rather than a convenience:
   //
@@ -739,99 +757,40 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
               />
             </div>
           )}
+          {/*
+            **The shared panel, not a copy of it.** This form carried its own 190-line version of
+            the discount / conversion-difference / credit options, identical in intent to
+            `ShortfallClassificationFields` and drifting from it in practice: when the spacing, the
+            missing figure, the option order and the capitalisation were fixed on 2026-11-25, the
+            fixes landed on the shared component and this form kept every one of the defects. The
+            owner found the two screens looking different and asked for them matched.
+
+            `setShortfallForm` is the one thing this form needs that the others do not: choosing
+            any of the three answers means the sale is **not** a giveaway, and the server refuses a
+            sale that claims to be both. That rule lived inside the copy; it now wraps the setter,
+            so the panel stays general and the rule stays here where Bepul is.
+          */}
           {shortfallOptionsVisible(shortfallMeta, paymentFormData) && (
             <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <p style={{ margin: '0 0 10px 0', fontSize: '0.9em', color: '#555', lineHeight: 1.45 }}>
-                {creditAvailable ? t('completePay.shortfallHintCredit') : t('completePay.shortfallHint')}
-              </p>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={paymentFormData.balance_shortfall_type === 'discount'}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    const defaultDisc =
-                      shortfallMeta.short != null && shortfallMeta.short > 0
-                        ? (shortfallMeta.sc === 'UZS'
-                          ? String(Math.round(shortfallMeta.short))
-                          : shortfallMeta.short.toFixed(2))
-                        : '';
-                    setPaymentFormData({
-                      ...paymentFormData,
-                      balance_shortfall_type: checked ? 'discount' : '',
-                      balance_shortfall_amount: checked
-                        ? (paymentFormData.balance_shortfall_amount || defaultDisc)
-                        : '',
-                    });
-                  }}
-                />
-                <span>{t('completePay.discountOption')}</span>
-              </label>
-              {paymentFormData.balance_shortfall_type === 'discount' && (
-                <div style={{ marginTop: 10, maxWidth: 280 }}>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
-                    {t('completePay.discountAmountLabel', { currency: shortfallMeta.sc })}
-                  </label>
-                  <AmountInput
-                    step={shortfallMeta.sc === 'UZS' ? '1' : '0.01'}
-                    // `step` does nothing on a text input, so the intent it was expressing --
-                    // whole som, cents on a dollar sale -- is now actually enforced.
-                    wholeOnly={shortfallMeta.sc === 'UZS'}
-                    currency={shortfallMeta.sc}
-                    value={paymentFormData.balance_shortfall_amount ?? ''}
-                    onChange={(e) =>
-                      setPaymentFormData({
-                        ...paymentFormData,
-                        balance_shortfall_amount: e.target.value,
-                      })
-                    }
-                  />
-                </div>
-              )}
-              <label
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  cursor: 'pointer',
-                  marginTop: 12,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={!!paymentFormData.apply_currency_conversion_difference}
-                  onChange={(e) =>
-                    setPaymentFormData({
-                      ...paymentFormData,
-                      apply_currency_conversion_difference: e.target.checked,
-                    })
-                  }
-                />
-                <span>{t('completePay.conversionDifferenceOption')}</span>
-              </label>
-              {paymentFormData.apply_currency_conversion_difference
-                && shortfallMeta.remainingAfterDiscount != null && (
-                <p style={{ margin: '8px 0 0', fontSize: '0.85em', color: '#555' }}>
-                  {t('completePay.conversionDifferenceValue', {
-                    amount:
-                      shortfallMeta.sc === 'UZS'
-                        ? Math.round(shortfallMeta.remainingAfterDiscount).toLocaleString()
-                        : shortfallMeta.remainingAfterDiscount.toFixed(2),
-                    currency: shortfallMeta.sc,
-                  })}
-                </p>
-              )}
-
+              <ShortfallClassificationFields
+                form={paymentFormData}
+                setForm={setShortfallForm}
+                meta={shortfallMeta}
+                t={t}
+                allowCredit={creditAvailable}
+              />
             </div>
           )}
 
           {/*
-            Bepul — stock handed over as a gift.
+            **Bepul sits outside the shortfall block, and must.** That block asks where missing
+            money went, which is only a question once money was typed and fell short. Under Bepul
+            nothing was typed and nothing is missing -- `shortfallOptionsVisible` returns false --
+            so offering Chegirma here would be a way to describe a gift as a discount.
 
-            Outside the shortfall block for the same reason credit is: that block reacts to money
-            that was typed and fell short, and here nothing is typed at all. It appears only when
-            the sale really is free, and only for the three roles allowed to take that loss, so
-            for everyone else the option is not there to reach for.
+            `applyGiveawayToggle` clears the other three answers when it is switched on, and
+            `setShortfallForm` clears Bepul when any of them is switched on, so the two can never
+            both be set. The server refuses a sale claiming to be both.
           */}
           {giveawayAvailable && (
             <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -839,95 +798,19 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
                 <input
                   type="checkbox"
                   checked={isGiveaway}
-                  onChange={(e) => {
-                    // A gift cannot also be a debt, a discount or an exchange-rate difference:
-                    // the whole price is written off, so there is nothing left for any of them
-                    // to name. Their boxes disappear, and this clears what they held.
-                    setPaymentFormData(applyGiveawayToggle(paymentFormData, e.target.checked));
-                  }}
+                  onChange={(e) => setPaymentFormData(
+                    applyGiveawayToggle(paymentFormData, e.target.checked),
+                  )}
                 />
                 <span>{t('completePay.giveawayOption')}</span>
               </label>
               {isGiveaway && (
-                <p style={{ margin: '8px 0 0', fontSize: '0.85em', color: '#b45309', lineHeight: 1.45 }}>
+                <small style={{ color: '#666', marginTop: 6, display: 'block' }}>
                   {t('completePay.giveawayHint', {
-                    amount: formatDisplayAmount(finalDue, shortfallMeta.sc),
-                    currency: shortfallMeta.sc,
+                    amount: formatPlainAmount(finalDue, sc === 'UZS' ? 0 : 2),
+                    currency: sc,
                   })}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/*
-            Outside the shortfall block on purpose. That block only appears once money has been
-            typed and come up short, which is exactly the case a credit sale is not: the customer
-            takes the goods and hands over nothing, so there is no shortfall to react to. Credit
-            is a choice made up front, so it is offered wherever anything is still owing.
-          */}
-          {creditAvailable && (
-            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={onCredit}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    // Mirrors the Bepul box, which already clears credit: the two are opposite
-                    // answers to the same question — the customer owes it, or nobody does — and
-                    // the server refuses a sale that claims to be both.
-                    setPaymentFormData({
-                      ...paymentFormData,
-                      apply_credit: checked,
-                      credit_amount: checked ? paymentFormData.credit_amount : '',
-                      credit_due_date: checked ? paymentFormData.credit_due_date : '',
-                      ...(checked ? { apply_giveaway: false } : {}),
-                    });
-                  }}
-                />
-                <span>{t('completePay.creditOption')}</span>
-              </label>
-              {onCredit && (
-                <div style={{ marginTop: 10, maxWidth: 280 }}>
-                  <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
-                    {t('completePay.creditAmountLabel', { currency: shortfallMeta.sc })}
-                  </label>
-                  <AmountInput
-                    step={shortfallMeta.sc === 'UZS' ? '1' : '0.01'}
-                    wholeOnly={shortfallMeta.sc === 'UZS'}
-                    currency={shortfallMeta.sc}
-                    placeholder={
-                      shortfallMeta.creditAmount != null
-                        ? (shortfallMeta.sc === 'UZS'
-                          ? String(Math.round(shortfallMeta.creditAmount))
-                          : shortfallMeta.creditAmount.toFixed(2))
-                        : '0'
-                    }
-                    value={paymentFormData.credit_amount ?? ''}
-                    onChange={(e) =>
-                      setPaymentFormData({ ...paymentFormData, credit_amount: e.target.value })
-                    }
-                  />
-                  <small style={{ color: '#666', marginTop: 5, display: 'block' }}>
-                    {t('completePay.creditAmountHint')}
-                  </small>
-                  <label
-                    style={{ display: 'block', marginTop: 10, marginBottom: 4, fontSize: '0.9em' }}
-                  >
-                    {t('completePay.creditDueDateLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    value={paymentFormData.credit_due_date ?? ''}
-                    onChange={(e) =>
-                      setPaymentFormData({ ...paymentFormData, credit_due_date: e.target.value })
-                    }
-                    required
-                  />
-                  <small style={{ color: '#666', marginTop: 5, display: 'block' }}>
-                    {t('completePay.creditDueDateHint')}
-                  </small>
-                </div>
+                </small>
               )}
             </div>
           )}

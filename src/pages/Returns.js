@@ -40,6 +40,7 @@ import AccountSelect from '../components/AccountSelect';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import TableDownloadButton from '../components/TableDownloadButton';
+import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
 
 function returnProductPickerLabel(p, tr) {
   if (!p) return '';
@@ -368,13 +369,15 @@ const Returns = () => {
     }
     if (filters.year) {
       filtered = filtered.filter(returnItem => {
-        const returnYear = new Date(returnItem.return_date).getFullYear();
+      // At the shop's clock: a row stamped near midnight belongs to the same month for
+      // everybody, rather than to whichever month the reader's own calendar was on.
+        const returnYear = appZoneYearOf(returnItem.return_date);
         return returnYear.toString() === filters.year;
       });
     }
     if (filters.month) {
       filtered = filtered.filter(returnItem => {
-        const returnMonth = new Date(returnItem.return_date).getMonth() + 1;
+        const returnMonth = appZoneMonthOf(returnItem.return_date);
         return returnMonth.toString() === filters.month;
       });
     }
@@ -1814,11 +1817,11 @@ const Returns = () => {
             onFiltersChange={setFilters}
             options={getCascadedFilterOptions(returns, filters, (r) => r.product_detail, null, (ret, _excl) => {
               if (filters.year) {
-                const y = new Date(ret.return_date).getFullYear().toString();
+                const y = String(appZoneYearOf(ret.return_date));
                 if (y !== filters.year) return false;
               }
               if (filters.month) {
-                const m = (new Date(ret.return_date).getMonth() + 1).toString();
+                const m = String(appZoneMonthOf(ret.return_date));
                 if (m !== filters.month) return false;
               }
               return true;

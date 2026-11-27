@@ -5,7 +5,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  ComposedChart,
   Legend,
   Line,
   LineChart,
@@ -216,7 +215,12 @@ export function NetProfitChart({ data }) {
   );
 }
 
-export function FinanceCharts({ data, expensesGranularity, setExpensesGranularity }) {
+export function FinanceCharts({
+  data,
+  expensesGranularity,
+  setExpensesGranularity,
+  onSalesIncomeGranularityChange,
+}) {
   const { t } = useAppTranslation(['dashboard', 'common']);
   // Phone sizing. Above 600px `narrow` is false and every figure below is the desktop
   // one, so this tab renders exactly as it did.
@@ -242,32 +246,41 @@ export function FinanceCharts({ data, expensesGranularity, setExpensesGranularit
         </ResponsiveContainer>
       </MgmtChart>
 
-      <MgmtChart title={t('mgmt.cashFlowMonthly')}>
-        {/* **Money in, money out, and the net of the two.** Both bars are positive numbers so
-            they can be compared by height; the line carries the sign. Read from the ledger, so
-            every movement of cash appears exactly once whatever caused it. */}
-        <p className="dash-section-hint">{t('mgmt.cashFlowHint')}</p>
+      <MgmtChart
+        title={t('mgmt.salesIncome')}
+        controls={
+          <ToggleGroup
+            value={data?.sales_income_series?.granularity || 'monthly'}
+            onChange={onSalesIncomeGranularityChange}
+            options={[
+              { value: 'daily', label: t('mgmt.daily') },
+              { value: 'weekly', label: t('mgmt.weekly') },
+              { value: 'monthly', label: t('mgmt.monthly') },
+            ]}
+          />
+        }
+      >
+        {/* **What sales brought in, and nothing else.** This replaced a three-series cash-flow
+            chart on 2026-11-26: that one drew every movement of cash, so most of its Kirim bar
+            was currency conversions, owner contributions and supplier refunds rather than sales.
+            Money out and the net line went with it, on the owner's instruction.
+
+            The toggle reads its state from the **answer**, not from the local state, so the
+            chart cannot label a daily series as monthly while a request is in flight — the same
+            arrangement the inventory-value chart below uses, and the reason the picker lives in
+            `controls` rather than beside the hint. */}
+        <p className="dash-section-hint">{t('mgmt.salesIncomeHint')}</p>
         <ResponsiveContainer width="100%" height={chartHeight(narrow, 260)}>
-          <ComposedChart data={data?.cash_flow_monthly || []}>
+          <BarChart data={data?.sales_income_series?.points || []}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="month_label" tick={axisTick(narrow, 11)} />
+            <XAxis dataKey="period" tick={axisTick(narrow, 11)} />
             <YAxis width={axisWidth(narrow)} tick={axisTick(narrow, 12)} />
             <Tooltip
               contentStyle={tooltipStyle}
-              formatter={(value, name) => [fmtUsd(value), name]}
+              formatter={(value) => [fmtUsd(value), t('mgmt.salesIncome')]}
             />
-            <Legend wrapperStyle={{ fontSize: narrow ? 11 : 12 }} />
-            <Bar dataKey="cash_in_usd" name={t('mgmt.cashIn')} fill="#10b981" />
-            <Bar dataKey="cash_out_usd" name={t('mgmt.cashOut')} fill="#ef4444" />
-            <Line
-              type="monotone"
-              dataKey="net_usd"
-              name={t('mgmt.cashNet')}
-              stroke="#2563eb"
-              strokeWidth={2}
-              dot={false}
-            />
-          </ComposedChart>
+            <Bar dataKey="income_usd" name={t('mgmt.salesIncome')} fill="#10b981" />
+          </BarChart>
         </ResponsiveContainer>
       </MgmtChart>
 

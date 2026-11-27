@@ -5,6 +5,7 @@ import AmountInput from './AmountInput';
 import BusyForm, { SubmitButton } from './BusyForm';
 import { LEDGER_BUCKETS } from '../utils/ledgerBuckets';
 import { accountCurrency } from '../utils/moneyAccounts';
+import { todayInAppZone } from '../utils/appTimeZone';
 
 /**
  * Moving the shop's own money between its own accounts — Phase 2, slice 6.
@@ -32,7 +33,7 @@ const AccountTransferForm = ({ onSuccess, onCancel }) => {
     to_account: '',
     amount: '',
     fee: '',
-    transfer_date: new Date().toISOString().slice(0, 10),
+    transfer_date: todayInAppZone(),
     notes: '',
   });
   const [error, setError] = useState('');

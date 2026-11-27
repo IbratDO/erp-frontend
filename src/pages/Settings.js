@@ -6,6 +6,7 @@ import { useSettings } from '../contexts/SettingsContext';
 import { usePermissions } from '../hooks/usePermissions';
 import ShopSettingsForm from './ShopSettingsForm';
 import ShopFeaturesForm from './ShopFeaturesForm';
+import ShopTimeZoneForm from './ShopTimeZoneForm';
 import ClearBusinessDataCard from '../components/ClearBusinessDataCard';
 import PaymentProviderForm, { CLICK_FIELDS, PAYME_FIELDS } from './PaymentProviderForm';
 import useProviderCredentials from '../hooks/useProviderCredentials';
@@ -48,6 +49,13 @@ const Settings = () => {
   const [savedPosCustomer, setSavedPosCustomer] = useState(
     settings?.pos_customer_required !== false,
   );
+  // No `|| DEFAULT` here, deliberately. The server reads an empty value as the default and the
+  // formatters do too, so filling one in on screen would show an Admin a zone that is not what is
+  // stored — and the next Save would write it without anybody having chosen it.
+  const [savedTimeZone, setSavedTimeZone] = useState(settings?.timezone || '');
+  // Served with the row rather than written out here, so this page cannot offer a zone the server
+  // would refuse.
+  const [timeZoneChoices, setTimeZoneChoices] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // A pair of states per card, so a failure on one does not paint an error across the other.
@@ -57,6 +65,9 @@ const Settings = () => {
   const [savingFeatures, setSavingFeatures] = useState(false);
   const [featuresError, setFeaturesError] = useState('');
   const [featuresSuccess, setFeaturesSuccess] = useState('');
+  const [savingTimeZone, setSavingTimeZone] = useState(false);
+  const [timeZoneError, setTimeZoneError] = useState('');
+  const [timeZoneSuccess, setTimeZoneSuccess] = useState('');
   // Its own set again, for the same reason: a failed credential save must not paint an error
   // across the shop's name.
   // One hook per provider, each with its own row, flags and messages. Click's version was nine
@@ -70,6 +81,10 @@ const Settings = () => {
     setSavedName(data?.shop_name || '');
     setSavedNasiya(data?.nasiya_enabled !== false);
     setSavedPosCustomer(data?.pos_customer_required !== false);
+    setSavedTimeZone(data?.timezone || '');
+    // Guarded: a PATCH answers with the row, and if a future serializer ever stops sending the
+    // list, an unguarded assignment would empty the dropdown on save rather than on load.
+    if (Array.isArray(data?.timezone_choices)) setTimeZoneChoices(data.timezone_choices);
   }, []);
 
   const load = useCallback(async () => {
@@ -138,6 +153,24 @@ const Settings = () => {
       setNameError(errorMessage(err));
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const handleSaveTimeZone = async (values) => {
+    setTimeZoneError('');
+    setTimeZoneSuccess('');
+    setSavingTimeZone(true);
+    try {
+      const { data } = await api.patch('/settings/', values);
+      applyRow(data);
+      setTimeZoneSuccess(t('saved'));
+      // `refreshSettings` is what actually applies it: `SettingsProvider` pushes the new zone into
+      // the date formatters, so every timestamp already on screen redraws without a reload.
+      await refreshSettings();
+    } catch (err) {
+      setTimeZoneError(errorMessage(err));
+    } finally {
+      setSavingTimeZone(false);
     }
   };
 
@@ -262,6 +295,26 @@ const Settings = () => {
               nasiyaHint: t('form.nasiyaHint'),
               posCustomerLabel: t('form.posCustomer'),
               posCustomerHint: t('form.posCustomerHint'),
+              save: t('form.save'),
+              saving: t('form.saving'),
+            }}
+          />
+
+          <ShopTimeZoneForm
+            initialTimeZone={savedTimeZone}
+            choices={timeZoneChoices}
+            loading={loading}
+            saving={savingTimeZone}
+            error={timeZoneError}
+            success={timeZoneSuccess}
+            onSave={handleSaveTimeZone}
+            labels={{
+              loading: t('actions.loadingPage', { ns: 'common' }),
+              timeZoneTitle: t('timeZoneTitle'),
+              timeZoneIntro: t('timeZoneIntro'),
+              timeZoneLabel: t('form.timeZone'),
+              timeZoneHint: t('form.timeZoneHint'),
+              timeZoneUnset: t('form.timeZoneUnset'),
               save: t('form.save'),
               saving: t('form.saving'),
             }}

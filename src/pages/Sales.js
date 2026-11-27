@@ -93,6 +93,7 @@ import PageTitle from '../components/PageTitle';
 import FilterPanel from '../components/FilterPanel';
 import TableDownloadButton from '../components/TableDownloadButton';
 import useAppTranslation from '../hooks/useAppTranslation';
+import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
 import {
   buildSaleDisplayRows,
   aggregateGroupSales,
@@ -801,13 +802,15 @@ const Sales = () => {
     }
     if (filters.year) {
       filtered = filtered.filter(sale => {
-        const saleYear = new Date(sale.sale_date).getFullYear();
+      // At the shop's clock: a row stamped near midnight belongs to the same month for
+      // everybody, rather than to whichever month the reader's own calendar was on.
+        const saleYear = appZoneYearOf(sale.sale_date);
         return saleYear.toString() === filters.year;
       });
     }
     if (filters.month) {
       filtered = filtered.filter(sale => {
-        const saleMonth = new Date(sale.sale_date).getMonth() + 1; // getMonth() returns 0-11
+        const saleMonth = appZoneMonthOf(sale.sale_date);
         return saleMonth.toString() === filters.month;
       });
     }
@@ -3642,65 +3645,28 @@ const Sales = () => {
                   />
                 </div>
               )}
+              {/*
+                **The shared panel, not a third copy of it.** This form carried its own discount
+                and conversion-difference checkboxes, identical in intent to
+                `ShortfallClassificationFields` and, like Complete & Pay's copy, left behind when
+                that component was fixed on 2026-11-25.
+
+                ⚠️ **`allowCredit` is false on purpose, and this is the reason the copy existed.**
+                A reserved item can be taken wholly on credit with nothing typed at all, which the
+                shortfall panel never sees -- it only appears once a payment has come up short. So
+                credit is offered by the block below instead, outside this one and gated on there
+                being something owing. Letting the shared panel draw it here would make credit
+                vanish in exactly the case this form needs it most.
+              */}
               {sellReservedPayMeta.needsDiscountChoice && (
                 <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <p style={{ margin: '0 0 10px 0', fontSize: '0.9em', color: '#555', lineHeight: 1.45 }}>
-                    {t('completePay.shortfallHint')}
-                  </p>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={sellReservedData.balance_shortfall_type === 'discount'}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        const def =
-                          sellReservedPayMeta.short > 0
-                            ? (sellReservedPayMeta.sc === 'UZS'
-                              ? String(Math.round(sellReservedPayMeta.short))
-                              : sellReservedPayMeta.short.toFixed(2))
-                            : '';
-                        setSellReservedData({
-                          ...sellReservedData,
-                          balance_shortfall_type: checked ? 'discount' : '',
-                          balance_shortfall_amount: checked
-                            ? (sellReservedData.balance_shortfall_amount || def)
-                            : '',
-                        });
-                      }}
-                    />
-                    <span>{t('completePay.discountOption')}</span>
-                  </label>
-                  {sellReservedData.balance_shortfall_type === 'discount' && (
-                    <div style={{ marginTop: 10, maxWidth: 280 }}>
-                      <label style={{ display: 'block', marginBottom: 4, fontSize: '0.9em' }}>
-                        {t('completePay.discountAmountLabel', { currency: sellReservedPayMeta.sc })}
-                      </label>
-                      <AmountInput
-                        step={sellReservedPayMeta.sc === 'UZS' ? '1' : '0.01'}
-                        currency={sellReservedPayMeta.sc}
-                        value={sellReservedData.balance_shortfall_amount ?? ''}
-                        onChange={(e) =>
-                          setSellReservedData({
-                            ...sellReservedData,
-                            balance_shortfall_amount: e.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  )}
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer', marginTop: 12 }}>
-                    <input
-                      type="checkbox"
-                      checked={!!sellReservedData.apply_currency_conversion_difference}
-                      onChange={(e) =>
-                        setSellReservedData({
-                          ...sellReservedData,
-                          apply_currency_conversion_difference: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>{t('completePay.conversionDifferenceOption')}</span>
-                  </label>
+                  <ShortfallClassificationFields
+                    form={sellReservedData}
+                    setForm={setSellReservedData}
+                    meta={sellReservedPayMeta}
+                    t={t}
+                    allowCredit={false}
+                  />
                 </div>
               )}
               {/*
@@ -4132,11 +4098,11 @@ const Sales = () => {
             onFiltersChange={setFilters}
             options={getCascadedFilterOptions(sales, filters, (s) => s.product_detail, null, (sale, _excl) => {
               if (filters.year) {
-                const y = new Date(sale.sale_date).getFullYear().toString();
+                const y = String(appZoneYearOf(sale.sale_date));
                 if (y !== filters.year) return false;
               }
               if (filters.month) {
-                const m = (new Date(sale.sale_date).getMonth() + 1).toString();
+                const m = String(appZoneMonthOf(sale.sale_date));
                 if (m !== filters.month) return false;
               }
               return true;

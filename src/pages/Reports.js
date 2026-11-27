@@ -20,6 +20,7 @@ import {
 } from '../utils/reportDefs';
 import './TablePage.css';
 import './Reports.css';
+import { appZoneDateKey, zonedParts } from '../utils/appTimeZone';
 
 /**
  * Hisobotlar — the reports module.
@@ -45,9 +46,15 @@ const PAGE_SIZE = 50;
 
 /** Today, and the first day of the current month, as `YYYY-MM-DD`. */
 function defaultPeriod() {
-  const now = new Date();
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { start: iso(new Date(now.getFullYear(), now.getMonth(), 1)), end: iso(now) };
+  // At the shop's clock. Built from `getFullYear()`/`getMonth()`, this opened on the reader's
+  // month -- so on the 1st, somebody abroad got the whole of the previous month instead of the
+  // one day the shop had actually traded.
+  const p = zonedParts(new Date());
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    start: `${p.year}-${pad(p.month)}-01`,
+    end: appZoneDateKey(new Date()),
+  };
 }
 
 export default function Reports() {

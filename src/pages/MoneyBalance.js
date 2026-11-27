@@ -15,6 +15,7 @@ import AmountInput from '../components/AmountInput';
 import FilterPanel from '../components/FilterPanel';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import { LEDGER_BUCKETS, CURRENCY_COLS, isUzsBucket } from '../utils/ledgerBuckets';
+import { appZoneMonth, appZoneYear } from '../utils/appTimeZone';
 
 // The bucket list and the per-currency roll-up live in `utils/ledgerBuckets.js` so they can be
 // tested without rendering this page -- the Jami totals are computed from them, and a bucket left
@@ -101,11 +102,11 @@ const MONEY_BALANCE_TX_SORT_ACCESSORS = (() => {
 function buildTransactionDateRange({ year, month, day }) {
   if (!year && !month && !day) return null;
 
-  const yNum = year ? parseInt(year, 10) : new Date().getFullYear();
+  const yNum = year ? parseInt(year, 10) : appZoneYear();
   const y = String(yNum);
 
   if (day) {
-    const mNum = month ? parseInt(month, 10) : new Date().getMonth() + 1;
+    const mNum = month ? parseInt(month, 10) : appZoneMonth();
     const mm = String(mNum).padStart(2, '0');
     const lastDay = new Date(yNum, mNum, 0).getDate();
     const d = Math.min(parseInt(day, 10) || 1, lastDay);
@@ -676,7 +677,7 @@ const MoneyBalance = () => {
             >
               <option value="">{t('filters.allYears', { ns: 'common' })}</option>
               {Array.from({ length: 10 }, (_, i) => {
-                const year = new Date().getFullYear() - i;
+                const year = appZoneYear() - i;
                 return (
                   <option key={year} value={year.toString()}>
                     {year}

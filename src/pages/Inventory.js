@@ -35,6 +35,7 @@ import { buildBatchLabelSheetHtml, buildLabelSheetHtml, totalLabelCount } from '
 import printHtmlDocument from '../utils/printHtml';
 import StockCountModal from '../components/StockCountModal';
 import LayerPriceModal from '../components/LayerPriceModal';
+import { zonedParts } from '../utils/appTimeZone';
 
 const EMPTY_FORM = {
   product: '',
@@ -74,13 +75,13 @@ function matchesInventoryFiltersExceptLayer(item, filters) {
   if (!matchesProductCatalogFilters(item.product_detail, filters)) return false;
   if (filters.status && item.status !== filters.status) return false;
   const d = item.created_at || item.updated_at;
-  if (filters.year) {
-    const y = new Date(d).getFullYear().toString();
-    if (y !== filters.year) return false;
-  }
-  if (filters.month) {
-    const m = (new Date(d).getMonth() + 1).toString();
-    if (m !== filters.month) return false;
+  // At the shop's clock, not the reader's: a layer received at 02:00 in Tashkent is 21:00 the
+  // previous day in Germany, so an October/November boundary row would answer the wrong month for
+  // whoever was abroad -- a filter that returns a different set of rows depending on who asks.
+  if (filters.year || filters.month) {
+    const t = zonedParts(new Date(d));
+    if (filters.year && String(t.year) !== filters.year) return false;
+    if (filters.month && String(t.month) !== filters.month) return false;
   }
   return true;
 }
@@ -1054,13 +1055,11 @@ const Inventory = () => {
             onFiltersChange={setFilters}
             options={getCascadedFilterOptions(inventory, filters, (i) => i.product_detail, null, (item, _excl) => {
               const d = item.created_at || item.updated_at;
-              if (filters.year) {
-                const y = new Date(d).getFullYear().toString();
-                if (y !== filters.year) return false;
-              }
-              if (filters.month) {
-                const m = (new Date(d).getMonth() + 1).toString();
-                if (m !== filters.month) return false;
+              // Same rule as `matchesInventoryFilters` above, for the same reason.
+              if (filters.year || filters.month) {
+                const t = zonedParts(new Date(d));
+                if (filters.year && String(t.year) !== filters.year) return false;
+                if (filters.month && String(t.month) !== filters.month) return false;
               }
               if (filters.layer && String(item.batch_id) !== String(filters.layer)) return false;
               return true;

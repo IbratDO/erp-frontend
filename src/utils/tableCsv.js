@@ -1,3 +1,4 @@
+import { appZoneDateKey } from './appTimeZone';
 /**
  * Download the table you are looking at.
  *
@@ -96,8 +97,9 @@ export function matrixToCsv(matrix, separator = ',') {
 
 /** "buyurtmalar" -> "buyurtmalar-2026-08-23.csv", so a folder of them sorts by date. */
 export function csvFilename(base, date = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0');
-  const stamp = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  // The shop's day, so a folder of downloads sorts by the day the shop traded rather than by
+  // the day it was wherever the person pressing the button happened to be.
+  const stamp = appZoneDateKey(date);
   const safe = String(base || 'table')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

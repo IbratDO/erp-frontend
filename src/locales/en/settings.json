@@ -10,7 +10,10 @@
     "nasiya": "Credit sales (nasiya)",
     "nasiyaHint": "Off: no new debt can be opened, and Qarzdorlik disappears once every existing debt is settled. Existing debts stay visible and collectable.",
     "posCustomer": "Customer required at the till",
-    "posCustomerHint": "On: Kassa will not ring up a basket until a customer is chosen. Off: a sale may be recorded with no customer. A nasiya sale always needs one either way — a debt owed by nobody cannot be collected."
+    "posCustomerHint": "On: Kassa will not ring up a basket until a customer is chosen. Off: a sale may be recorded with no customer. A nasiya sale always needs one either way — a debt owed by nobody cannot be collected.",
+    "timeZone": "Shop time zone",
+    "timeZoneHint": "Once saved, every date and time is shown in this zone. Nothing recorded changes — only how it is read — so daily and weekly reports may shift slightly.",
+    "timeZoneUnset": "Not set (GMT+5 — Tashkent)"
   },
   "errors": {
     "loadFailed": "Could not load the settings.",
@@ -75,5 +78,7 @@
     "shop": "Shop",
     "payments": "Payment providers",
     "danger": "Danger zone"
-  }
+  },
+  "timeZoneTitle": "Time zone",
+  "timeZoneIntro": "The whole app works in this zone — every date and time on screen, which day a row is reported under, and the date forms prefill. Independent of which country you open the app from."
 }

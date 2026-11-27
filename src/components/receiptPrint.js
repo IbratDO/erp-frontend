@@ -1,4 +1,5 @@
 import { renderCode128Svg } from './labelPrint';
+import { zonedParts, zonedStartOfDay } from '../utils/appTimeZone';
 
 /**
  * The 80×300mm chek handed to a customer.
@@ -57,23 +58,37 @@ export function formatReceiptMoney(amount, currency) {
   return `${n.toFixed(2)} y.e`;
 }
 
-/** "05.09.2026 15:58" — fixed, not locale-dependent, so every chek reads the same. */
+/**
+ * "05.09.2026 15:58" — fixed, not locale-dependent, so every chek reads the same.
+ *
+ * **And at the shop's clock, not the reader's.** This is the one date in the app that leaves the
+ * building on paper: a chek printed by somebody signed in from abroad used to carry *their* local
+ * time, handing a customer a receipt whose time disagrees with the shop's own records and with the
+ * chek beside it in the drawer. Built from `getDate()`/`getHours()`, it was the browser's zone.
+ */
 export function formatReceiptDate(value) {
   if (!value) return '';
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   const p = (n) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} `
-    + `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const t = zonedParts(d);
+  return `${p(t.day)}.${p(t.month)}.${t.year} ${p(t.hour)}:${p(t.minute)}`;
 }
 
-/** Date only, for a promised payment day — the hour would be noise on a due date. */
+/**
+ * Date only, for a promised payment day — the hour would be noise on a due date.
+ *
+ * A bare `YYYY-MM-DD` is read as **the shop's** midnight rather than the reader's, so the day
+ * printed is the day that was agreed. `new Date(`${value}T00:00:00`)` was the reader's midnight,
+ * which is the previous day at the shop's clock for anybody east of it.
+ */
 export function formatReceiptDay(value) {
   if (!value) return '';
-  const d = value instanceof Date ? value : new Date(`${value}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
+  const d = value instanceof Date ? value : zonedStartOfDay(value);
+  if (!d || Number.isNaN(d.getTime())) return '';
   const p = (n) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
+  const t = zonedParts(d);
+  return `${p(t.day)}.${p(t.month)}.${t.year}`;
 }
 
 const STYLES = `

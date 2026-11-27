@@ -5,11 +5,12 @@ import useAppTranslation from '../hooks/useAppTranslation';
 import { usdToUzs, uzsToUsd } from '../utils/saleCompletePayHelpers';
 import AmountInput from './AmountInput';
 import BusyForm, { SubmitButton } from './BusyForm';
+import { todayInAppZone } from '../utils/appTimeZone';
 
 const PL_TOLERANCE_USD = 0.005;
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return todayInAppZone();
 }
 
 function newIdempotencyKey() {
