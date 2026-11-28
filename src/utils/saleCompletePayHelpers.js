@@ -390,9 +390,13 @@ export function buildSplitCurrencyConfirmMessage({
         ),
       })
       : null;
+  // **Cash plus the wire**, which is what "Jami to'lov" says. `paidInSaleCurrency` is the cash
+  // alone, so on a wired sale the popup used to show half the payment under a heading that
+  // claimed to be the whole of it -- $16.64 of som listed one line above a total of $8.32.
+  const wiredInSc = saleCurrency === 'UZS' ? wired : uzsToUsd(wired, cbuRate);
   const totalPaid =
     paidInSaleCurrency != null
-      ? formatAmountForCurrency(paidInSaleCurrency, saleCurrency)
+      ? formatAmountForCurrency(paidInSaleCurrency + wiredInSc, saleCurrency)
       : formatAmountForCurrency(
           paymentTotalInSaleCurrency(uzsAmount, usdAmount, saleCurrency, cbuRate),
           saleCurrency,
@@ -906,12 +910,27 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
    * A prefill that produces a refusal is worse than an empty box — the same rule the transfer
    * prefill is under.
    */
-  //
-  // Written as **due minus what was entered**, which is the same number: `base.short` is
-  // `due - paid` and `paid` already has the wire taken off it, so subtracting the wire again
-  // puts it back. Saying it this way means the sentence and the four lines below are the same
-  // arithmetic rather than two that have to be kept in step.
-  const shortToExplain = Math.max(0, base.due - (base.postedGross ?? 0));
+  /**
+   * **What the customer is paying in total: cash and bank transfer together.**
+   *
+   * ⚠️ `base.paid` is the **cash** -- the wire is subtracted from it, because that is the figure
+   * the ledger needs. Printed under a heading that says *"Jami to'lov"* it is simply wrong, and
+   * the owner said so on 2026-11-28: *"the system only recognizes the naqd uzs/usd amount, not
+   * including the bank o'tkazmasi, it should include bank o'tkazmasi as well."*
+   *
+   * His screenshot is the proof that it could not be right: `To'lanishi kerak $20.00` over
+   * `Jami to'lov $8.32`, with the form underneath announcing a shortfall of `$3.36`. Twenty less
+   * 8.32 is 11.68, not 3.36 -- the two figures on one screen could not both be true. With the wire
+   * counted it reads 20 − 16.64 = 3.36 and the three agree.
+   *
+   * Change handed back is still **not** payment, so it stays subtracted: `paid` is already net of
+   * it and adding the wire back does not undo that.
+   */
+  const totalPaidWithTransfer = (base.paid ?? 0) + transferAmount;
+
+  // Derived from the total above rather than from `postedGross`, so the sentence, the total and
+  // the breakdown are one piece of arithmetic instead of three that have to be kept in step.
+  const shortToExplain = Math.max(0, base.due - totalPaidWithTransfer);
 
   /**
    * Where the shortage comes from, for the four lines under the warning.
@@ -936,8 +955,12 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
         // cent, and converting it back gave `199,975` for a som box holding 200,000 -- a figure
         // nobody typed, in the one line whose job is to say what was typed. The same round-trip
         // that produced 699,960 in the transfer prefill.
-        enteredSom: typedUzs + (rateOk ? typedUsd * rateNum : 0),
-        enteredUsd: inUsd(base.postedGross ?? 0),
+        // Net of change, for the same reason the total above is: money handed straight back
+        // was never received. Without this a sale with change would show rows that do not add
+        // up -- the fault this breakdown exists to cure.
+        enteredSom:
+          typedUzs + (rateOk ? typedUsd * rateNum : 0) - (inSom(base.changeInSc || 0) || 0),
+        enteredUsd: inUsd(totalPaidWithTransfer),
         // The wire as typed, never converted and back: it is already som.
         wiredSom: transferSom > 0 ? transferSom : 0,
         wiredUsd: transferAmount > 0 ? transferAmount : 0,
@@ -945,7 +968,10 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
         // reason somebody reads a breakdown. The dollar column is the same shortfall in the
         // sale's own currency, so it agrees with the sentence above to the cent.
         missingSom: Math.max(
-          0, inSom(base.due) - (typedUzs + (rateOk ? typedUsd * rateNum : 0)),
+          0,
+          inSom(base.due)
+            - (typedUzs + (rateOk ? typedUsd * rateNum : 0))
+            + (inSom(base.changeInSc || 0) || 0),
         ),
         missingUsd: inUsd(shortToExplain),
       }
@@ -966,6 +992,7 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
 
   return {
     ...base,
+    totalPaidWithTransfer,
     shortToExplain,
     shortfallBreakdown,
     discountAmount,

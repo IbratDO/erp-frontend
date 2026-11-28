@@ -260,3 +260,82 @@ describe('the confirm popup', () => {
     expect(text.split('\n').length).toBeLessThanOrEqual(9);
   });
 });
+
+/**
+ * "Jami to'lov" is cash **and** bank transfer.
+ *
+ * The owner, 2026-11-28: *"the system only recognizes the naqd uzs/usd amount, not including the
+ * bank o'tkazmasi, it should include bank o'tkazmasi as well."*
+ *
+ * `meta.paid` is the **cash** — the wire is subtracted from it, which is right for the ledger and
+ * wrong under a heading that says "jami". His screenshot is the proof it could not be right:
+ * `To'lanishi kerak $20.00` above `Jami to'lov $8.32`, with the form underneath announcing a
+ * shortfall of `$3.36`. Twenty less 8.32 is 11.68, not 3.36 — two figures on one screen that could
+ * not both be true.
+ */
+describe("jami to'lov", () => {
+  test('it counts the wire as well as the cash', () => {
+    const m = ownersCase();
+    expect(m.paid).toBeCloseTo(8.32, 2);
+    expect(m.totalPaidWithTransfer).toBeCloseTo(16.64, 2);
+  });
+
+  test('the three figures on screen agree', () => {
+    /**
+     * The property the whole change exists for, and the one a cashier checks by eye:
+     * **required − total = missing.** Asserted across the shapes rather than on one case, because
+     * a single example can agree by accident.
+     */
+    const cases = [
+      { apply_transfer: true, uzs: '200000', transfer_amount: '100000' },
+      { apply_transfer: true, uzs: '240354', transfer_amount: '240354' },
+      { apply_transfer: true, uzs: '100000', transfer_amount: '40000' },
+      { uzs: '200000' },
+      { uzs: '240354' },
+    ];
+    for (const over of cases) {
+      const m = meta(over);
+      expect(m.due - m.totalPaidWithTransfer).toBeCloseTo(m.shortToExplain, 2);
+    }
+  });
+
+  test('a sale paid entirely by bank shows the whole price as paid', () => {
+    // The case that reads worst without this: the cash is zero, so the old total said $0.00 on a
+    // sale that is fully settled.
+    const m = meta({ apply_transfer: true, uzs: '240354', transfer_amount: '240354' });
+    expect(m.paid).toBeCloseTo(0, 2);
+    expect(m.totalPaidWithTransfer).toBeCloseTo(20, 2);
+    expect(m.shortToExplain).toBeCloseTo(0, 2);
+  });
+
+  test('with no wire it is the cash, unchanged', () => {
+    // Almost every sale. The change has to be invisible on them.
+    const m = meta({ uzs: '200000' });
+    expect(m.totalPaidWithTransfer).toBeCloseTo(m.paid, 2);
+  });
+
+  test('change handed back is still not payment', () => {
+    /**
+     * Adding the wire back must not undo the change subtraction. `paid` is already net of change,
+     * so money handed straight over the counter again stays out of the total — and the breakdown
+     * nets it off too, or the rows would stop adding up.
+     */
+    const withChange = meta({
+      apply_transfer: true, uzs: '240354', transfer_amount: '100000',
+      apply_change: true, change_uzs: '40354',
+    });
+    expect(withChange.totalPaidWithTransfer).toBeCloseTo(20 - (40354 / RATE), 2);
+    expect(withChange.due - withChange.totalPaidWithTransfer)
+      .toBeCloseTo(withChange.shortToExplain, 2);
+    const b = withChange.shortfallBreakdown;
+    expect(Math.round(b.requiredSom - b.enteredSom)).toBe(Math.round(b.missingSom));
+  });
+
+  test('the popup totals the same way', () => {
+    // 200 000 som of which 100 000 wired is $16.64 of payment, not $8.32.
+    const text = popup({ transferSom: 100000 });
+    const total = text.split('\n').find((l) => l.includes('Jami'));
+    expect(total).toContain('16.64');
+    expect(total).not.toContain('8.32');
+  });
+});

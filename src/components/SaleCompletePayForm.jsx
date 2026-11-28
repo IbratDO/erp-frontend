@@ -738,9 +738,19 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
                         ? t('completePay.totalAtCbuIn', { currency: shortfallMeta.sc })
                         : t('completePay.enteredIn', { currency: shortfallMeta.sc })}
                     </strong>{' '}
-                    {shortfallMeta.sc === 'UZS'
-                      ? shortfallMeta.paid.toLocaleString(undefined, { maximumFractionDigits: 0 })
-                      : shortfallMeta.paid.toFixed(2)}{' '}
+                    {/*
+                      Cash **and** bank transfer. `paid` is the cash alone -- right for the
+                      ledger, wrong under a heading that says "jami", and it made this line
+                      disagree with the shortfall printed directly beneath it.
+                    */}
+                    {(() => {
+                      const total = shortfallMeta.totalPaidWithTransfer != null
+                        ? shortfallMeta.totalPaidWithTransfer
+                        : shortfallMeta.paid;
+                      return shortfallMeta.sc === 'UZS'
+                        ? total.toLocaleString(undefined, { maximumFractionDigits: 0 })
+                        : total.toFixed(2);
+                    })()}{' '}
                     {shortfallMeta.sc === 'UZS' ? 'UZS' : 'USD'}
                   </>
                 ) : null}
