@@ -487,6 +487,11 @@ const Orders = () => {
   const canPayOrder = hasPermission('orders.pay_order');
   const canPayCargo = hasPermission('orders.pay_cargo');
   const canMoveInventory = hasPermission('orders.move_to_inventory');
+  // Recording that a wired deposit has landed. `transfer.record_payment`, not an order code:
+  // this is reading a bank statement, the same act as recording a receipt against a
+  // perechisleniye sale, and it belongs to the role that work was built for. The server maps the
+  // action to the same code -- this only decides whether the button is offered.
+  const canReceiveAdvance = hasPermission('transfer.record_payment');
   const canSellProduct = hasPermission('orders.sell_product');
   const canUpdateStatus = hasPermission('orders.update_status');
   const canMarkAsOrdered = hasPermission('orders.mark_as_ordered');
@@ -612,6 +617,14 @@ const Orders = () => {
     // were used, so an order can never carry a currency its own columns contradict.
     advance_payment_amount: '',
     advance_payment_amount_uzs: '',
+    // How the deposit was paid, and -- for a wire -- whether it has arrived yet. Added
+    // 2026-11-28 on the owner's ask to allow perechisleniye on oldindan to'lov.
+    //
+    // `cash` by default, which is what this form has always sent and what the overwhelming
+    // majority of deposits are. The arrival question is only asked for a wire: cash that has not
+    // arrived is not a deposit, it is an order without one.
+    advance_payment_type: 'cash',
+    advance_is_received: true,
   });
   const [batchLines, setBatchLines] = useState([]);
   // What the order adds up to, shown under the lines. Quantity and cost in each currency; the
@@ -620,6 +633,16 @@ const Orders = () => {
   // How the advance would be divided, recomputed as the lines change so the cashier sees the
   // split before pressing anything. The same call is made again at submit -- deriving it twice
   // from the same inputs is cheaper than keeping a copy in state that can fall out of step.
+  // Whether a wire is even possible: som in the box and no dollars. The server refuses a
+  // dollar deposit agreed as a wire -- a dollar figure settled in som would freeze a rate onto
+  // the record with nothing carrying the exposure -- so the option is greyed rather than offered
+  // and then refused.
+  const advanceIsSomOnly = useMemo(() => {
+    const usd = parseFloat(batchShared.advance_payment_amount) || 0;
+    const uzs = parseFloat(batchShared.advance_payment_amount_uzs) || 0;
+    return uzs > 0 && usd <= 0;
+  }, [batchShared.advance_payment_amount, batchShared.advance_payment_amount_uzs]);
+
   const batchAdvanceSplit = useMemo(
     () => allocateOrderAdvance(batchLines, {
       usd: batchShared.advance_payment_amount,
@@ -805,6 +828,36 @@ const Orders = () => {
     } catch (error) {
       console.error('Error creating customer:', error);
       showNotification(error.response?.data?.error || t('notifications.createCustomerError'), 'error');
+    }
+  };
+
+  /**
+   * Record that the wired deposit has landed, for each line still waiting on it.
+   *
+   * One deposit is split across an order's lines and each line carries its own flag, so a group
+   * takes one press per waiting line. Sequential rather than parallel: each posts money, and a
+   * failure half way should stop rather than race the rest in.
+   *
+   * No account is sent, so the server books the bank -- which is what was promised. A picker here
+   * would be the right next step if a customer ever walks in with notes instead; the endpoint
+   * already accepts one.
+   */
+  const receiveAdvances = async (lines) => {
+    let done = 0;
+    for (const line of lines || []) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await api.post(`/orders/${line.id}/confirm_advance_received/`, {});
+        done += 1;
+      } catch (error) {
+        const d = error.response?.data;
+        showNotification(d?.error || t('notifications.advanceReceiveError', { ns: 'orders' }), 'error');
+        break;
+      }
+    }
+    if (done > 0) {
+      showNotification(t('notifications.advanceReceived', { ns: 'orders', count: done }), 'success');
+      fetchOrders();
     }
   };
 
@@ -1261,7 +1314,10 @@ const Orders = () => {
           // a label its own columns contradict.
           advance_payment_amount: advanceShares[idx]?.usd || 0,
           advance_payment_amount_uzs: advanceShares[idx]?.uzs || 0,
-          advance_payment_type: 'cash',
+          // Per line **and** on the envelope below. The serializer reads this one when it
+          // validates that a wire is som; `apply_advance_arrival` reads the envelope. Sending
+          // only one of the two is how the two layers come to disagree about the same deposit.
+          advance_payment_type: batchShared.advance_payment_type || 'cash',
         } : {}),
       };
     });
@@ -1272,7 +1328,14 @@ const Orders = () => {
         order_type: batchShared.order_type,
         supplier_country: batchShared.supplier_country || null,
         supplier_cargo: batchShared.supplier_cargo?.trim() || null,
-        ...(isOnDemand ? { customer: parseInt(batchShared.customer, 10) } : {}),
+        ...(isOnDemand ? {
+          customer: parseInt(batchShared.customer, 10),
+          // One deposit for the whole order, so one method and one answer about whether it has
+          // arrived -- read from the envelope by `apply_advance_arrival`, which is shared with
+          // the single-order path.
+          advance_payment_type: batchShared.advance_payment_type || 'cash',
+          is_received: batchShared.advance_is_received !== false,
+        } : {}),
         items,
       });
       showNotification(data.message || t('batch.created', { ns: 'orders', count: data.count }), 'success');
@@ -1286,6 +1349,8 @@ const Orders = () => {
         // the last one's advance, and that is too important to rest on an omission.
         advance_payment_amount: '',
         advance_payment_amount_uzs: '',
+        advance_payment_type: 'cash',
+        advance_is_received: true,
       });
       setBatchLines([newBatchLine()]);
       fetchOrders();
@@ -3901,6 +3966,57 @@ const Orders = () => {
                       aria-label={t('batch.advanceUzsLabel', { ns: 'orders' })}
                     />
                   </div>
+                  <div className="form-group">
+                    <label>{t('batch.advanceMethod', { ns: 'orders' })}</label>
+                    <select
+                      value={batchShared.advance_payment_type}
+                      onChange={(e) => setBatchShared({
+                        ...batchShared,
+                        advance_payment_type: e.target.value,
+                        // Leaving the wire resets the arrival question, so an order can never
+                        // carry "not yet received" against notes somebody handed over.
+                        advance_is_received: e.target.value === 'transfer'
+                          ? batchShared.advance_is_received
+                          : true,
+                      })}
+                      aria-label={t('batch.advanceMethod', { ns: 'orders' })}
+                    >
+                      <option value="cash">{t('batch.advanceCash', { ns: 'orders' })}</option>
+                      <option value="card">{t('batch.advanceCard', { ns: 'orders' })}</option>
+                      {/* A wire arrives in som -- one bank account, held in som. Offered only
+                          when the deposit is som-only, because the server refuses the rest and a
+                          control that produces a refusal is worse than one that is not there. */}
+                      <option value="transfer" disabled={!advanceIsSomOnly}>
+                        {t('batch.advanceTransfer', { ns: 'orders' })}
+                      </option>
+                    </select>
+                    {!advanceIsSomOnly && (
+                      <p className="orders-field-hint" style={{ marginTop: 4 }}>
+                        {t('batch.advanceTransferSomOnly', { ns: 'orders' })}
+                      </p>
+                    )}
+                  </div>
+                  {batchShared.advance_payment_type === 'transfer' && (
+                    <div className="form-group">
+                      <label>{t('batch.advanceArrival', { ns: 'orders' })}</label>
+                      <select
+                        value={batchShared.advance_is_received ? 'yes' : 'no'}
+                        onChange={(e) => setBatchShared({
+                          ...batchShared,
+                          advance_is_received: e.target.value === 'yes',
+                        })}
+                        aria-label={t('batch.advanceArrival', { ns: 'orders' })}
+                      >
+                        <option value="yes">{t('batch.advanceArrived', { ns: 'orders' })}</option>
+                        <option value="no">{t('batch.advanceExpected', { ns: 'orders' })}</option>
+                      </select>
+                      <p className="orders-field-hint" style={{ marginTop: 4 }}>
+                        {batchShared.advance_is_received
+                          ? t('batch.advanceArrivedHint', { ns: 'orders' })
+                          : t('batch.advanceExpectedHint', { ns: 'orders' })}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -4671,15 +4787,42 @@ const Orders = () => {
                               {first.customer_detail.telephone && (
                                 <div style={{ fontSize: '0.82em', color: '#666' }}>{first.customer_detail.telephone}</div>
                               )}
-                              {(agg.advanceUsd > 0 || agg.advanceUzs > 0) && (
-                                <div style={{ fontSize: '0.82em', color: '#4caf50' }}>
-                                  {t('table.advance', { ns: 'orders' })}{' '}
-                                  {[
-                                    agg.advanceUsd > 0 ? formatDisplayAmount(agg.advanceUsd, 'USD') : null,
-                                    agg.advanceUzs > 0 ? formatDisplayAmount(agg.advanceUzs, 'UZS') : null,
-                                  ].filter(Boolean).join(' + ')}
-                                </div>
-                              )}
+                              {(agg.advanceUsd > 0 || agg.advanceUzs > 0) && (() => {
+                                // Lines whose wired deposit has been agreed and not yet landed.
+                                // Per line, because the order's one deposit is split across them
+                                // and each carries its own flag.
+                                const awaiting = (row.orders || []).filter(
+                                  (o) => String(o?.advance_payment_type || '').toLowerCase() === 'transfer'
+                                    && o?.advance_is_received === false,
+                                );
+                                const expected = awaiting.length > 0;
+                                return (
+                                  <div style={{ fontSize: '0.82em', color: expected ? '#b7791f' : '#4caf50' }}>
+                                    {t('table.advance', { ns: 'orders' })}{' '}
+                                    {[
+                                      agg.advanceUsd > 0 ? formatDisplayAmount(agg.advanceUsd, 'USD') : null,
+                                      agg.advanceUzs > 0 ? formatDisplayAmount(agg.advanceUzs, 'UZS') : null,
+                                    ].filter(Boolean).join(' + ')}
+                                    {/* Said in words, not by colour alone: the figure is on the
+                                        row either way, and "the shop has this money" and "the
+                                        shop is waiting for it" are different facts. */}
+                                    {expected && (
+                                      <>
+                                        {' '}<em>{t('table.advanceExpected', { ns: 'orders' })}</em>
+                                        {canReceiveAdvance && (
+                                          <ActionButton
+                                            className="btn-small"
+                                            style={{ marginLeft: 6 }}
+                                            onClick={() => receiveAdvances(awaiting)}
+                                          >
+                                            {t('table.advanceReceive', { ns: 'orders' })}
+                                          </ActionButton>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           ) : (
                             <span style={{ color: '#f44336', fontSize: '0.85em' }}>{t('table.noCustomer', { ns: 'orders' })}</span>

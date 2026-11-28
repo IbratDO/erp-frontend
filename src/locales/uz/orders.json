@@ -65,7 +65,17 @@
     "advanceUsdLabel": "Oldindan to‘lov summasi (USD)",
     "advanceUzsLabel": "Oldindan to‘lov summasi (so‘m)",
     "advanceSharedHint": "Oldindan to‘lov butun buyurtmaga bitta. Tizim uni mahsulotlar orasida sotuv narxiga mutanosib taqsimlaydi; sotuv narxi kiritilmagan bo‘lsa — dona bo‘yicha teng.",
-    "advanceSplitLabel": "Taqsimlash:"
+    "advanceSplitLabel": "Taqsimlash:",
+    "advanceMethod": "Oldindan to'lov usuli",
+    "advanceCash": "Naqd",
+    "advanceCard": "Karta",
+    "advanceTransfer": "Bank o'tkazmasi",
+    "advanceTransferSomOnly": "Bank o'tkazmasi faqat so'mda. Oldindan to'lovni so'mda kiriting.",
+    "advanceArrival": "Pul holati",
+    "advanceArrived": "Pul tushgan",
+    "advanceExpected": "Keyin to'lanadi",
+    "advanceArrivedHint": "Pul bank hisobiga darhol kiritiladi.",
+    "advanceExpectedHint": "Pul hali kelmagan, shuning uchun hech narsa yozilmaydi — kelganda “Qabul qilish” bosiladi."
   },
   "categoryTypes": {
     "sports": "Sport",
@@ -260,7 +270,9 @@
     "avgSellingHint": "Buyurtma bo‘yicha rejalashtirilgan USD sotuv o‘rtachasi (faqat USD qatorlar; FX yo‘q)",
     "noOrders": "Buyurtmalar topilmadi",
     "noCustomer": "Mijoz yo‘q",
-    "advance": "Oldindan to‘lov:"
+    "advance": "Oldindan to‘lov:",
+    "advanceExpected": "(kutilmoqda)",
+    "advanceReceive": "Qabul qilish"
   },
   "notifications": {
     "telephoneRequired": "Telefon majburiy.",
@@ -309,7 +321,9 @@
     "noCancelPermission": "Buyurtmani bekor qilish uchun ruxsatingiz yo‘q.",
     "orderCancelled": "Buyurtma muvaffaqiyatli bekor qilindi.",
     "orderCancelError": "Buyurtmani bekor qilishda xatolik",
-    "orderTerminalReadonly": "Bu buyurtma yakunlangan (shu jumladan bekor qilingan). Faqat ko‘rish mumkin — boshqa amallar yo‘q."
+    "orderTerminalReadonly": "Bu buyurtma yakunlangan (shu jumladan bekor qilingan). Faqat ko‘rish mumkin — boshqa amallar yo‘q.",
+    "advanceReceived": "Oldindan to‘lov qabul qilindi ({{count}}).",
+    "advanceReceiveError": "Oldindan to'lovni qabul qilib bo'lmadi."
   },
   "confirm": {
     "cargoZeroWithPlanned": "Bu buyurtmada yuk summalari qayd etilgan:\nUZS: {{uzs}}; USD: {{usd}}\n\nSiz hamma joyda 0 kiritdingiz — yuk BEPUL deb qayd etiladi va yuk summalari tozalanadi.\n\nDavom etasizmi?",

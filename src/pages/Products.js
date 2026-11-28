@@ -138,6 +138,15 @@ const Products = () => {
   // is true of the button as well as of the endpoint that enforces it.
   const canUseExcel = hasPermission('products.import');
   const canUpdate = hasPermission('products.update');
+  // Inventing a category, which is not the same right as adding a product: the value typed here
+  // becomes a permanent option in six pages' filters. Admin only, on the owner's instruction of
+  // 2026-11-27. Without it both boxes still open and still offer every existing value -- what
+  // goes is the "add new" action, so the field reads as a choice rather than as a text box that
+  // refuses what you type.
+  //
+  // ⚠️ The server refuses it too (`product_categories.refuse_new_category`), and that is the
+  // guard. This only stops somebody being offered an action that would come back as an error.
+  const canCreateCategory = hasPermission('products.create_category');
   const canDelete = hasPermission('products.delete');
   const [products, setProducts] = useState([]);
   const knownCategoryTypes = useProductCategoryTypes();
@@ -642,8 +651,12 @@ const Products = () => {
                   onChange={(v) => setFormData({ ...formData, category_type: v })}
                   options={productCategoryTypes}
                   emptyLabel={editingProduct ? t('form.none') : t('form.selectCategoryType')}
-                  placeholder={t('form.categoryTypePlaceholder')}
-                  allowFreeText
+                  placeholder={
+                    canCreateCategory
+                      ? t('form.categoryTypePlaceholder')
+                      : t('form.categoryTypePickOnly')
+                  }
+                  allowFreeText={canCreateCategory}
                   freeTextApplyLabel={t('form.addNewCategoryType') + ': "{{query}}"'}
                   aria-label={t('categoryType')}
                 />
@@ -662,8 +675,12 @@ const Products = () => {
                   onChange={(v) => setFormData({ ...formData, category: v })}
                   options={[...new Set(products.map(p => p.category).filter(Boolean))].sort()}
                   emptyLabel={editingProduct ? t('form.none') : t('form.selectCategory')}
-                  placeholder={t('form.categoryPlaceholder')}
-                  allowFreeText
+                  placeholder={
+                    canCreateCategory
+                      ? t('form.categoryPlaceholder')
+                      : t('form.categoryPickOnly')
+                  }
+                  allowFreeText={canCreateCategory}
                   freeTextApplyLabel={t('form.addNewCategory') + ': "{{query}}"'}
                   aria-label={t('category')}
                 />

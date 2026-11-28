@@ -35,6 +35,7 @@
     "creditSalesReceivable": "Qarzdorlikdan kutilayotgan tushum",
     "productReceivables": "Mahsulot debitorligi (oldindan to‘langan buyurtmalar, yo‘lda)",
     "unpaidOrderReceivables": "Mahsulot debitorligi (hali to‘lanmagan buyurtmalar)",
+    "unreceivedPackages": "Qadoqlama yo‘lda (buyurtma qilingan, hali kelmagan)",
     "fixedAssetReceivables": "Asosiy vosita debitorligi (to‘langan, hali olinmagan)",
     "products": "Mahsulotlar",
     "packages": "Qadoqlar",

@@ -101,6 +101,12 @@ const BalanceSheet = () => {
   // Ordered, not paid for, not yet in inventory — the debit matching the supplier payable
   // an order books at creation. Absent on responses from an older backend, hence the ?? 0.
   const unpaidOrderRecv = assets?.current?.unpaid_order_receivables?.total_usd ?? 0;
+  // Packaging bought and not yet on the shelf -- the same matching debit as the line above, one
+  // purchase kind along, and the reason the sheet now closes between ordering packaging and
+  // receiving it. Shown only when there is some, because a packaging purchase is rarely in
+  // flight and an always-zero row is noise on a page read line by line. Absent on responses from
+  // an older backend, hence the ?? 0.
+  const unreceivedPackages = assets?.current?.unreceived_packages?.total_usd ?? 0;
   const fixedAssetRecv = assets?.current?.fixed_asset_receivables?.total_usd ?? 0;
 
   const inv = assets?.current?.inventory;
@@ -318,6 +324,13 @@ const BalanceSheet = () => {
                       value={formatUsd(unpaidOrderRecv)}
                       indent={1}
                     />
+                    {unreceivedPackages > 0.005 && (
+                      <LineRow
+                        label={t('assets.unreceivedPackages')}
+                        value={formatUsd(unreceivedPackages)}
+                        indent={1}
+                      />
+                    )}
                     <LineRow
                       label={t('assets.fixedAssetReceivables')}
                       value={formatUsd(fixedAssetRecv)}

@@ -35,6 +35,7 @@
     "creditSalesReceivable": "Expected receipts from debts",
     "productReceivables": "Product receivables (prepaid orders, goods in transit)",
     "unpaidOrderReceivables": "Product receivables (unpaid orders)",
+    "unreceivedPackages": "Packaging in transit (ordered, not yet received)",
     "fixedAssetReceivables": "Fixed asset receivables (paid, not yet received)",
     "products": "Products",
     "packages": "Packages",

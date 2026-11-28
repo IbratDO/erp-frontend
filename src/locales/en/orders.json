@@ -65,7 +65,17 @@
     "advanceUsdLabel": "Advance payment amount (USD)",
     "advanceUzsLabel": "Advance payment amount (UZS)",
     "advanceSharedHint": "One advance for the whole order. It is split across the items in proportion to their selling price; where no selling price has been entered, it is split per unit.",
-    "advanceSplitLabel": "Split:"
+    "advanceSplitLabel": "Split:",
+    "advanceMethod": "Deposit paid by",
+    "advanceCash": "Cash",
+    "advanceCard": "Card",
+    "advanceTransfer": "Bank transfer",
+    "advanceTransferSomOnly": "A bank transfer is in som only. Enter the deposit in UZS.",
+    "advanceArrival": "Money status",
+    "advanceArrived": "Already received",
+    "advanceExpected": "Expected later",
+    "advanceArrivedHint": "The som goes straight into the bank account.",
+    "advanceExpectedHint": "Nothing is recorded while the money is only expected — press \"Receive\" when it arrives."
   },
   "categoryTypes": {
     "sports": "Sports",
@@ -260,7 +270,9 @@
     "avgSellingHint": "Weighted average planned USD-only line totals per unit ordered (UZS-only lines excluded; no FX)",
     "noOrders": "No orders found",
     "noCustomer": "No customer",
-    "advance": "Advance:"
+    "advance": "Advance:",
+    "advanceExpected": "(expected)",
+    "advanceReceive": "Receive"
   },
   "notifications": {
     "telephoneRequired": "Telephone is required.",
@@ -309,7 +321,9 @@
     "noCancelPermission": "You do not have permission to cancel orders.",
     "orderCancelled": "Order cancelled successfully.",
     "orderCancelError": "Error cancelling order",
-    "orderTerminalReadonly": "This order is finished (including cancelled). It is view-only — no further actions are allowed."
+    "orderTerminalReadonly": "This order is finished (including cancelled). It is view-only — no further actions are allowed.",
+    "advanceReceived": "Deposit received ({{count}}).",
+    "advanceReceiveError": "The deposit could not be received."
   },
   "confirm": {
     "cargoZeroWithPlanned": "This order shows cargo amounts on record:\nUZS: {{uzs}}; USD: {{usd}}\n\nYou submitted 0 everywhere — cargo will be recorded as FREE and those cargo amounts cleared.\n\nProceed?",

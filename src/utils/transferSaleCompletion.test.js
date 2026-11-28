@@ -22,6 +22,7 @@ import {
   buildGroupCompleteRequests,
   computePaymentDifferenceMeta,
   emptyPaymentFormState,
+  payableLegsAfterTransfer,
   transferInSaleCurrency,
   transferPrefillSomFor,
 } from './saleCompletePayHelpers';
@@ -809,20 +810,54 @@ describe('what ticking Bank o\'tkazmasi offers', () => {
     expect(prefill(form())).toBe(1000000);
   });
 
-  test('it offers what is still unpaid, not the whole price', () => {
-    // The owner's decision, shown the case that decides it: offering 1,000,000 here would name
-    // more than the gap and the form would refuse the sale the prefill was meant to speed up.
-    expect(prefill(form({ uzs: '200000' }))).toBe(800000);
+  test('the full price typed in the box is offered in full', () => {
+    /**
+     * ⚠️ **The case the owner reported, and the one every earlier test here missed.**
+     *
+     * `buildPaymentFormDataFromSale` opens every one of these forms with the full price already in
+     * the box of the sale's own currency, so this -- not an empty form -- is what a cashier
+     * actually sees. Read as "the price less what is in the boxes" it offered **nothing**, on
+     * every form, dollar sale and som sale alike. Every test of the figure passed, because each
+     * built its form from `emptyPaymentFormState()`: a shape these screens never produce. The
+     * figure was covered and the state it is computed from was not.
+     *
+     * The whole price is the right answer because the boxes hold the sale's **total**, bank share
+     * included; `payableLegsAfterTransfer` then takes the wire back out of the box, so the sale
+     * still adds up.
+     */
+    expect(prefill(form({ uzs: '1000000' }))).toBe(1000000);
   });
 
-  test('a sale already settled in full offers nothing', () => {
+  test('a part-filled box caps the wire at what it holds', () => {
     /**
-     * **The money boxes hold the sale's total, bank share included** -- the convention this module
-     * documents at the top. So a mixed sale arrives here with the full som typed and a gap of
-     * zero, and how much of it the customer is wiring is genuinely unknowable. A blank box is the
-     * honest answer; a guess would be a figure nobody chose.
+     * Inverted on 2026-11-27 from an assertion of **800 000**, which was my own misreading of the
+     * convention rather than the owner's decision. A som box holding 200 000 of a 1 000 000 sale
+     * is a sale accounting for 200 000 -- so an 800 000 wire beside it leaves
+     * `differenceNeedsClassification` **true**, and the cashier is handed a figure and then a
+     * refusal. The next test is the measurement that says so, which is why it is a test here
+     * rather than a sentence in a comment.
      */
-    expect(prefill(form({ uzs: '1000000' }))).toBeNull();
+    expect(prefill(form({ uzs: '200000' }))).toBe(200000);
+  });
+
+  test('the figure offered always leaves a form that adds up', () => {
+    /**
+     * The property behind the cap, asserted **through the form** rather than against the
+     * arithmetic. Agreeing with a recomputation of the same formula proves only that two copies
+     * match; what matters is that pressing the button on the figure the prefill supplied does not
+     * produce a refusal.
+     */
+    for (const box of ['', '200000', '500000', '1000000']) {
+      const offered = prefill(form({ uzs: box }));
+      if (offered == null) continue;
+      // `onTransfer`, not `form`: the box has to be ticked for the meta to value the wire at all.
+      const m = meta(onTransfer({ uzs: box, transfer_amount: String(offered) }));
+      expect(m.transferExplained).toBe(true);
+      if (box === '' || box === '1000000') {
+        // The boxes account for the whole price, so naming the wire settles the sale outright.
+        expect(m.differenceNeedsClassification).toBe(false);
+      }
+    }
   });
 
   test('a typed discount comes off', () => {
@@ -852,9 +887,65 @@ describe('what ticking Bank o\'tkazmasi offers', () => {
     expect(prefill(form(), usdSale)).toBe(4896000);
   });
 
+  test('a dollar sale with its own box full is offered the whole som', () => {
+    /**
+     * ⚠️ **The owner's report of 2026-11-27, in the currency he reported it in.** A dollar
+     * sale opens with the dollar box carrying the full price, so a reading that treats the boxes
+     * as cash received finds nothing owing and offers nothing -- which is what he saw, and which
+     * he read as *"0 as usd is not bank o'tkazmasi"*.
+     *
+     * Offering the whole som is **not** a double payment, and the test below it is the proof:
+     * `payableLegsAfterTransfer` takes the wire out of the som box first and **spills the
+     * remainder onto the dollar box**, so $408 beside a 4 896 000 wire leaves the dollar box at
+     * zero.
+     */
+    expect(prefill(form({ usd: '408' }), usdSale)).toBe(4896000);
+  });
+
+  test('the dollar box it empties is why that is not a double payment', () => {
+    const f = onTransfer({ usd: '408', transfer_amount: '4896000' });
+    const legs = payableLegsAfterTransfer(f, 'USD', RATE);
+    expect(legs.usd).toBe(0);
+    expect(legs.uzs).toBe(0);
+    expect(legs.somSpill).toBe(4896000);
+  });
+
+  test('a som figure on a dollar sale is valued in som, not round-tripped', () => {
+    /**
+     * 500 000 som against a 4 896 000 sale used to be offered as **699 960**: the som was
+     * converted into dollars, rounded to the cent, and converted back. A figure nobody typed, in
+     * a box the owner reads. Valued in som it is the 500 000 the box holds.
+     */
+    expect(prefill(form({ uzs: '500000' }), usdSale)).toBe(500000);
+  });
+
   test('a dollar sale with no rate yet is left blank', () => {
     // There is no honest figure, and `transferNeedsRate` is what tells the cashier why.
     expect(prefill(form(), usdSale, 0)).toBeNull();
+  });
+
+  test('dollars in the box of a som sale with no rate are refused, not ignored', () => {
+    /**
+     * ⚠️ **The case that pins the refusal**, and it has to be a **som** sale: a dollar sale
+     * returns early on the missing rate, so the guard on the dollar box is unreachable there and
+     * reverting it killed **nothing**.
+     *
+     * A som sale may be settled partly in dollars, and without a rate those dollars cannot be
+     * valued. Counting them as nothing would offer the som alone -- a figure that silently
+     * ignores money the customer put on the counter.
+     */
+    expect(prefill(form({ uzs: '200000', usd: '10' }), soumSale, 0)).toBeNull();
+  });
+
+  test('a fractional som box is offered whole som', () => {
+    /**
+     * ⚠️ **The floor had only ever been measured on the empty-box branch**, where the price
+     * is floored on its own line -- so reverting the floor on the capped branch killed
+     * **nothing**. This is the owner's own figure from the slice-18 report, *"if the uzs amount is
+     * decimal, such as 190 000.50, it proceeds"*: every sale rung up before that rule can carry
+     * tiyin, so the capped branch meets fractional som on real data.
+     */
+    expect(prefill(form({ uzs: '190000.50' }))).toBe(190000);
   });
 
   test('the figure offered is always whole som', () => {
@@ -889,15 +980,55 @@ describe('what ticking Bank o\'tkazmasi offers', () => {
     expect(prefill(form(), oldSale)).toBe(190000);
   });
 
-  test('it never offers more than is owed', () => {
-    // The property behind every case above, asserted directly so a future change to the
-    // arithmetic cannot drift past it.
-    for (const typed of ['', '1', '200000', '999999', '1000000']) {
+  test('it never offers more than the price, nor more than the boxes hold', () => {
+    // The two bounds, asserted together so a later change to the arithmetic cannot drift past
+    // either. Breaking the first overpays the sale; breaking the second hands the cashier a
+    // refusal.
+    for (const typed of ['', '1', '200000', '999999', '1000000', '1500000']) {
       const offered = prefill(form({ uzs: typed }));
-      if (offered != null) {
-        expect(offered).toBeLessThanOrEqual(1000000 - (parseFloat(typed) || 0));
-      }
+      if (offered == null) continue;
+      expect(offered).toBeLessThanOrEqual(1000000);
+      const box = parseFloat(typed) || 0;
+      if (box > 0) expect(offered).toBeLessThanOrEqual(box);
     }
+  });
+
+  test('a box left at zero is read as untouched, not as money handed over', () => {
+    // `buildPaymentFormDataFromSale` writes a literal '0' into the box of a from-order sale whose
+    // advance already covers everything, so a zero here is the form's own default rather than a
+    // statement about the payment.
+    expect(prefill(form({ uzs: '0' }))).toBe(1000000);
+  });
+
+  test('change handed back comes off before the cap', () => {
+    /**
+     * ⚠️ **Measured below the price, because above it the cap answers and the subtraction is
+     * never tested.** The first version of this used a box of 1 100 000 against a 1 000 000 sale
+     * with 100 000 given back, and `Math.min` returned the price either way -- so reverting the
+     * change arithmetic killed **nothing**. A box of 500 000 with 100 000 handed back is 400 000
+     * genuinely received, and nothing else in the function can produce that number.
+     */
+    expect(prefill(form({ uzs: '500000', apply_change: true, change_uzs: '100000' })))
+      .toBe(400000);
+  });
+
+  test('change above the price still leaves the whole price on offer', () => {
+    // The case the first version asserted. Kept, because it is the one a cashier hits -- it just
+    // cannot be the only one.
+    expect(prefill(form({ uzs: '1100000', apply_change: true, change_uzs: '100000' })))
+      .toBe(1000000);
+  });
+
+  test('a discount beside a full box offers only the discounted price', () => {
+    // The box holds more than the bank should ever be asked for, so the cap is the price net of
+    // the named share. Offering the full 1 000 000 would wire money the shop has forgiven.
+    expect(
+      prefill(form({
+        uzs: '1000000',
+        balance_shortfall_type: 'discount',
+        balance_shortfall_amount: '100000',
+      })),
+    ).toBe(900000);
   });
 
   test('a sale that owes nothing at all offers nothing', () => {

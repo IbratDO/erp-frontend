@@ -70,7 +70,15 @@ export function inventorySellingCell(layer) {
   return price ? `${price}/u` : '—';
 }
 
-/** The same figure as a number, for sorting and totals. */
+/**
+ * The same figure as a number, for sorting and totals.
+ *
+ * ⚠️ **Deprecated, and it never agreed with the column it sorted.** It skips step 1 of
+ * `layerSellingQuote` -- the layer's own price -- so re-pricing a shelf line moved the figure on
+ * screen and not the sort, and it ignores the currency outright, ranking 120 000 so'm above $500.
+ * The same mixed-currency fault as the Xodimlar page. Kept only until nothing calls it; new
+ * readers take `layerSellingLegs`, which cannot mix two currencies because it keeps them apart.
+ */
 export function invSellingPriceNum(item) {
   const so = item.stocking_order;
   if (so?.selling_price != null && String(so.selling_price).trim() !== '') {
@@ -79,4 +87,56 @@ export function invSellingPriceNum(item) {
   }
   const pu = parseFloat(item.product_detail?.selling_price);
   return Number.isFinite(pu) ? pu : 0;
+}
+
+/**
+ * One unit's price as a pair of legs, so a som price and a dollar price never meet in one sum.
+ *
+ * A layer is priced in **one** currency, so exactly one leg is ever non-zero. The pair exists so
+ * callers can add up a column without asking which currency each row was in -- the shape
+ * `sum_by_currency` uses on the Xodimlar page, and for the reason recorded there: converting at
+ * today's rate freezes a rate onto a report with no row saying which one was used.
+ *
+ * Read through `layerSellingQuote`, so the number here is the number the table prints.
+ */
+export function layerSellingLegs(layer) {
+  const quote = layerSellingQuote(layer);
+  if (!quote || !(quote.amount > 0)) return { uzs: 0, usd: 0 };
+  return quote.currency === 'UZS'
+    ? { uzs: quote.amount, usd: 0 }
+    : { uzs: 0, usd: quote.amount };
+}
+
+/**
+ * One currency's half of the price cell -- `120 000 so'm/u`, `$120.00/u`, or a dash.
+ *
+ * A dash means "not priced in this currency", which on a two-column layout is the common case and
+ * is why both columns are never filled on one row.
+ */
+export function inventorySellingCellFor(layer, currency) {
+  const legs = layerSellingLegs(layer);
+  const amount = currency === 'UZS' ? legs.uzs : legs.usd;
+  if (!(amount > 0)) return '\u2014';
+  const price = formatSellingPrice(amount, currency);
+  return price ? `${price}/u` : '\u2014';
+}
+
+/**
+ * What the filtered stock would sell for, per currency.
+ *
+ * **Price × quantity, not a sum of unit prices**, which is the convention the two landed-cost
+ * totals beside it already follow: a column of per-unit figures added together is not a number
+ * anybody can use, while the extended value is what the shelf is worth at the asking price.
+ */
+export function inventorySellingTotals(rows) {
+  let uzs = 0;
+  let usd = 0;
+  for (const row of rows || []) {
+    const qty = parseInt(row?.quantity, 10) || 0;
+    if (qty <= 0) continue;
+    const legs = layerSellingLegs(row);
+    uzs += legs.uzs * qty;
+    usd += legs.usd * qty;
+  }
+  return { uzs, usd };
 }

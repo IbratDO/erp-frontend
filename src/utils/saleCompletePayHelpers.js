@@ -619,41 +619,70 @@ export function buildPaymentFormDataFromSale(sale, cbuRate) {
  * remaining = paid - (due - discount); negative = underpayment still unexplained without FX.
  */
 /**
- * What ticking **Bank o'tkazmasi** fills into the som box, or `null` to leave it alone.
+ * What ticking **Bank o'tkazmasi** fills into its amount box, or `null` to leave it alone.
  *
  * The owner's ask of 2026-11-27: the figure should be there rather than typed, and unticking must
  * behave exactly as it did before.
  *
- * **It is what is still unpaid, not the whole price** -- his decision, taken on the case that
- * decides it. On a 1,000,000 sale with 200,000 already in the som box, offering the whole price
- * would name more than the gap, the form would refuse the sale, and the cashier would have to
- * correct a number the form had just put there. A prefill that creates an error is worse than a
- * blank box.
+ * ⚠️ **The money boxes hold the sale's total, bank share included** -- the convention this module
+ * states at the top -- so they are not a record of cash handed over, and the wire can never be
+ * more than they hold. That one fact decides the whole arithmetic, and the first version of this
+ * function was written against the opposite reading. It was wrong twice over:
  *
- * **Read off `due` and `paid` rather than off `gap`**, and that is the whole reason this is its own
- * function. `gap` lives past a short-circuit that fires when nothing has been typed -- which is
- * precisely the transfer sale, the customer taking the goods and the bank paying later. Computed
- * from `gap`, the prefill was `undefined` in the one flow it exists for, and only a probe showed
- * it: reading the code, both branches look like they return a payment.
+ * * `buildPaymentFormDataFromSale` opens **every** form with the full price already in the box of
+ *   the sale's own currency. So "the price less what is in the boxes" is **zero on arrival**, and
+ *   the prefill offered nothing at all -- on every form, dollar sale and som sale alike. The
+ *   owner reported it the same day: *"if I write to uzs field then chose Bank o'tkazmasi, it does
+ *   not prefill the value."* Every test of the figure had passed, because each built its form from
+ *   `emptyPaymentFormState()` -- a shape these forms never produce.
+ * * and offering more than the boxes hold creates the error the prefill exists to avoid. A som box
+ *   holding 200 000 of a 1 200 000 sale is a sale accounting for 200 000; an 800 000 wire beside it
+ *   leaves `differenceNeedsClassification` **true**, so the cashier is handed a figure and then a
+ *   refusal. Measured, not reasoned about.
+ *
+ * So the figure offered is **what the boxes are accounting for, capped at the price**, less any
+ * share somebody has already named. On a dollar sale the dollars are valued at the CBU rate,
+ * because the wire is always som -- and offering the whole price against a full dollar box is
+ * correct rather than a double payment: `payableLegsAfterTransfer` takes the wire out of the som
+ * box and **spills the rest onto the dollar box**, which is what makes the two currencies agree.
+ *
+ * **Empty boxes offer the whole price.** That is the ordinary transfer sale -- the customer takes
+ * the goods and the bank pays later -- and it is why this control sits outside the shortfall
+ * block. A `min` against empty boxes would offer nothing in the one flow this exists for, so the
+ * empty case is its own branch. (The first version had the same hole for a different reason: it
+ * read `meta.gap`, which lives past a short-circuit that fires when nothing is typed.)
  *
  * **Only *typed* shares are subtracted.** A nasiya box ticked and left blank means "whatever is
  * left", and `creditAmount` already recomputes itself around the wire; subtracting that default
  * here would offer zero every time both boxes were on. A figure somebody actually typed is a
  * commitment, so the wire leaves it alone.
  *
+ * **Change comes off the boxes**, because money handed straight back was never received -- the
+ * same order `computePaymentShortfallMeta` applies to it.
+ *
  * **Floor, never ceil.** The server caps the wire at the gap, so rounding up could refuse the very
  * press this exists to make easy, while rounding down leaves at most one som -- which `_drop_dust`
- * already treats as not a debt. On a som sale the figure is whole anyway and nothing moves.
+ * already treats as not a debt. Sales rung up before the whole-som rule of slice 18 carry tiyin,
+ * so the floor is load-bearing on real data rather than theoretical.
  *
- * `null` on a sale that owes nothing, and on a dollar sale whose CBU rate has not arrived: there is
- * no honest figure to offer, and `transferNeedsRate` already explains the second.
+ * **Valued in som throughout.** Converting the som box into dollars and back rounds to the cent on
+ * the way through, and 500 000 som of a dollar sale came back as **699 960** -- a figure nobody
+ * typed, in a box the owner reads.
+ *
+ * `null` on a sale that owes nothing, and whenever a box cannot honestly be valued: a dollar sale
+ * whose CBU rate has not arrived, or dollars typed on a som sale without one. `transferNeedsRate`
+ * is what explains the rate case on screen.
  */
 export function transferPrefillSomFor(base, paymentFormData, cbuRate) {
   const due = Number(base?.due);
   if (!Number.isFinite(due) || due <= 0) return null;
 
-  const paidRaw = Number(base?.paid);
-  const paid = Number.isFinite(paidRaw) ? paidRaw : 0;
+  const sc = (base?.sc || 'USD').toUpperCase();
+  const rate = Number(cbuRate);
+  const rateUsable = Number.isFinite(rate) && rate > 0;
+  if (sc !== 'UZS' && !rateUsable) return null;
+  // One direction only -- everything is valued in som, because the wire is som.
+  const toSom = (inSc) => (sc === 'UZS' ? inSc : inSc * rate);
 
   const typed = (key) => {
     const n = parseFloat(paymentFormData?.[key]);
@@ -666,14 +695,27 @@ export function transferPrefillSomFor(base, paymentFormData, cbuRate) {
       : 0;
   const credit = paymentFormData?.apply_credit ? typed('credit_amount') : 0;
 
-  const unpaid = due - paid - discount - credit;
-  const sc = (base?.sc || 'USD').toUpperCase();
-  const tol = sc === 'UZS' ? 1 : PAYMENT_SHORTFALL_TOLERANCE;
-  if (!(unpaid > tol)) return null;
+  // The most the bank could ever be asked for: the price, less every share already named.
+  const priceSom = toSom(due) - toSom(discount) - toSom(credit);
+  const tol = sc === 'UZS' ? 1 : toSom(PAYMENT_SHORTFALL_TOLERANCE);
+  if (!(priceSom > tol)) return null;
 
-  if (sc === 'UZS') return Math.floor(unpaid);
-  const rate = Number(cbuRate);
-  return Number.isFinite(rate) && rate > 0 ? Math.floor(unpaid * rate) : null;
+  const somBox = typed('uzs');
+  const usdBox = typed('usd');
+  // A dollar box on a som sale still needs the rate before it can be counted at all.
+  if (usdBox > 0 && !rateUsable) return null;
+
+  const wantChange = !!paymentFormData?.apply_change;
+  const changeUsd = wantChange ? typed('change_usd') : 0;
+  if (changeUsd > 0 && !rateUsable) return null;
+  const changeSom = wantChange ? typed('change_uzs') + changeUsd * (rateUsable ? rate : 0) : 0;
+
+  // Nothing in either box is the transfer sale, and there the whole price is on offer.
+  if (somBox <= 0 && usdBox <= 0) return Math.floor(priceSom);
+
+  const boxesSom = somBox + usdBox * (rateUsable ? rate : 0) - changeSom;
+  if (!(boxesSom > tol)) return null;
+  return Math.floor(Math.min(boxesSom, priceSom));
 }
 
 export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {

@@ -29,7 +29,11 @@ import BusyForm, { SubmitButton } from '../components/BusyForm';
 import TableDownloadButton from '../components/TableDownloadButton';
 import StockImportModal from '../components/StockImportModal';
 import ActionButton from '../components/ActionButton';
-import { inventorySellingCell, invSellingPriceNum } from '../utils/inventorySelling';
+import {
+  inventorySellingCellFor,
+  inventorySellingTotals,
+  layerSellingLegs,
+} from '../utils/inventorySelling';
 import { layerToLabelData } from '../utils/layerLabel';
 import { buildBatchLabelSheetHtml, buildLabelSheetHtml, totalLabelCount } from '../components/labelPrint';
 import printHtmlDocument from '../utils/printHtml';
@@ -135,7 +139,10 @@ const INVENTORY_SORT_ACCESSORS = {
   layer: (it) => Number(it.batch_id) || 0,
   cost_uzs: (it) => layerCostUzsNum(it),
   cost_usd: (it) => layerCostUsdNum(it),
-  selling: (it) => invSellingPriceNum(it),
+  // Sorted per currency, which is also what stops the old single accessor's mixing: a
+  // column that only ever holds som cannot rank a dollar figure inside it.
+  selling_uzs: (it) => layerSellingLegs(it).uzs,
+  selling_usd: (it) => layerSellingLegs(it).usd,
   quantity: (it) => Number(it.quantity) || 0,
   status: (it) => String(it.status ?? '').toLowerCase(),
   location: (it) => String(it.location ?? '').toLowerCase(),
@@ -295,7 +302,16 @@ const Inventory = () => {
       uzsTotal += layerCostUzsNum(item) * q;
       usdTotal += layerCostUsdNum(item) * q;
     }
-    return { quantity, uzsTotal, usdTotal };
+    // What the same stock would sell for -- price x quantity, per currency, the convention the
+    // two cost totals above already follow.
+    const selling = inventorySellingTotals(filteredInventory);
+    return {
+      quantity,
+      uzsTotal,
+      usdTotal,
+      sellingUzsTotal: selling.uzs,
+      sellingUsdTotal: selling.usd,
+    };
   }, [filteredInventory]);
 
   /**
@@ -1270,8 +1286,11 @@ const Inventory = () => {
               <SortableTh columnId="cost_usd" sortCol={invSort.sortCol} sortDir={invSort.sortDir} onSort={invSort.onHeaderClick}>
                 {t('table.landedCostUsd')}
               </SortableTh>
-              <SortableTh columnId="selling" sortCol={invSort.sortCol} sortDir={invSort.sortDir} onSort={invSort.onHeaderClick}>
-                {t('table.sellingPerUnit')}
+              <SortableTh columnId="selling_uzs" sortCol={invSort.sortCol} sortDir={invSort.sortDir} onSort={invSort.onHeaderClick}>
+                {t('table.sellingPerUnitUzs')}
+              </SortableTh>
+              <SortableTh columnId="selling_usd" sortCol={invSort.sortCol} sortDir={invSort.sortDir} onSort={invSort.onHeaderClick}>
+                {t('table.sellingPerUnitUsd')}
               </SortableTh>
               <SortableTh columnId="quantity" sortCol={invSort.sortCol} sortDir={invSort.sortDir} onSort={invSort.onHeaderClick}>
                 {t('quantity')}
@@ -1291,14 +1310,15 @@ const Inventory = () => {
           <tbody>
             {filteredInventory.length === 0 ? (
               <tr>
-                <td colSpan={(showActions ? 16 : 15) + leadingColumns} style={{ textAlign: 'center' }}>
+                <td colSpan={(showActions ? 17 : 16) + leadingColumns} style={{ textAlign: 'center' }}>
                   {t('noStock')}
                 </td>
               </tr>
             ) : (
               displayInventory.map((item) => {
                 const cost = layerLandedCostCells(item);
-                const sell = inventorySellingCell(item);
+                const sellUzs = inventorySellingCellFor(item, 'UZS');
+                const sellUsd = inventorySellingCellFor(item, 'USD');
                 const sellTip = plannedSellingSummary(item.stocking_order) || '';
                 const selected = selectMode && selectedLayerIds.has(item.batch_id);
                 return (
@@ -1362,7 +1382,10 @@ const Inventory = () => {
                   </td>
                   <td style={{ fontSize: '0.9em' }}>{cost.usdTotal}</td>
                   <td style={{ fontSize: '0.9em', color: '#2c3e50' }} title={sellTip || undefined}>
-                    {sell}
+                    {sellUzs}
+                  </td>
+                  <td style={{ fontSize: '0.9em', color: '#2c3e50' }} title={sellTip || undefined}>
+                    {sellUsd}
                   </td>
                   <td>{item.quantity}</td>
                   <td>
@@ -1423,7 +1446,16 @@ const Inventory = () => {
                   ? `$${inventoryColumnTotals.usdTotal.toFixed(2)}`
                   : '—'}
               </td>
-              <td style={{ fontWeight: 600, fontSize: '0.9em', color: '#999' }}>—</td>
+              <td style={{ fontWeight: 600, fontSize: '0.9em' }}>
+                {inventoryColumnTotals.sellingUzsTotal > 0
+                  ? inventoryColumnTotals.sellingUzsTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })
+                  : '—'}
+              </td>
+              <td style={{ fontWeight: 600, fontSize: '0.9em' }}>
+                {inventoryColumnTotals.sellingUsdTotal > 0
+                  ? `$${inventoryColumnTotals.sellingUsdTotal.toFixed(2)}`
+                  : '—'}
+              </td>
               <td style={{ fontWeight: 600 }}>{inventoryColumnTotals.quantity.toLocaleString()}</td>
               <td colSpan={showActions ? 4 : 3}>—</td>
             </tr>

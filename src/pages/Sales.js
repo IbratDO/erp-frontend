@@ -2525,6 +2525,11 @@ const Sales = () => {
         balance_shortfall_type: form.balance_shortfall_type,
         balance_shortfall_amount: form.balance_shortfall_amount,
         apply_currency_conversion_difference: form.apply_currency_conversion_difference,
+        // A nasiya figure somebody has typed is a named share of the price, so the bank is asked
+        // for the rest -- `transferPrefillSomFor` subtracts it. Left out, this form offered the
+        // whole price on a part-nasiya sale while the group path beside it did not.
+        apply_credit: form.apply_credit,
+        credit_amount: form.credit_amount,
         // Without these the meta values the transfer at zero, so the gap it is meant to explain
         // still reads as an unclassified shortfall and `transferNotWholeSom` never fires.
         apply_transfer: form.apply_transfer,
