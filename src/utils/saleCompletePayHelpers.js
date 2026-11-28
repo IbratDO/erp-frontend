@@ -329,6 +329,15 @@ export function buildCrossCurrencyAdvanceConfirmMessage(validation, exchangeRate
     .join('\n\n');
 }
 
+/**
+ * The confirm popup for a payment that spans both currencies.
+ *
+ * ⚠️ **`transferSom` is why this grew a parameter.** The total it prints is net of the bank
+ * transfer, and nothing said so -- the owner's screenshot of 2026-11-28 reads
+ * *"− 200,000 UZS ($16.64)"* and then *"Jami to'lov (USD): $8.32"*, two figures that cannot both
+ * be right unless you already know a third one the popup never showed. Optional, so the four
+ * callers that have no wire are unchanged.
+ */
 export function buildSplitCurrencyConfirmMessage({
   sale,
   uzsAmount,
@@ -338,6 +347,7 @@ export function buildSplitCurrencyConfirmMessage({
   cbuRate,
   paidInSaleCurrency,
   exchangeRate,
+  transferSom = 0,
 }) {
   const saleCurrency = (sc || sale?.sale_currency || 'USD').toUpperCase();
   // The server's `label` is English; this is the translated line. See `cbuRateLabel`.
@@ -367,6 +377,19 @@ export function buildSplitCurrencyConfirmMessage({
           })
         : cp('confirmSplitLineUsd', { amount: usdFormatted })
       : null;
+  // Named under the money lines rather than beside the total, because it is part of what was
+  // handed over and not a separate payment -- the same relationship the form's breakdown shows
+  // by indenting it.
+  const wired = Number(transferSom) || 0;
+  const wireLine =
+    wired > 0
+      ? cp('confirmSplitLineTransfer', {
+        amount: formatAmountForCurrency(wired, 'UZS'),
+        equiv: formatAmountForCurrency(
+          saleCurrency === 'UZS' ? wired : uzsToUsd(wired, cbuRate), saleCurrency,
+        ),
+      })
+      : null;
   const totalPaid =
     paidInSaleCurrency != null
       ? formatAmountForCurrency(paidInSaleCurrency, saleCurrency)
@@ -374,13 +397,27 @@ export function buildSplitCurrencyConfirmMessage({
           paymentTotalInSaleCurrency(uzsAmount, usdAmount, saleCurrency, cbuRate),
           saleCurrency,
         );
-  return [
-    rateLabel ? cp('confirmCbuRate', { label: rateLabel }) : null,
+  // Compact: the figures are one block of single-spaced lines, with blank lines only between
+  // the three parts. Double-spacing every line made a six-line popup fill the screen and pushed
+  // the question off the bottom on a phone.
+  const figures = [
     cp('confirmSplitDue', { due: formatAmountForCurrency(due, saleCurrency) }),
     cp('confirmSplitPaying'),
     uzsLine,
     usdLine,
+    wireLine,
     cp('confirmSplitTotal', { currency: saleCurrency, total: totalPaid }),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  return [
+    // ⚠️ Printed as it is, **not** wrapped in `confirmCbuRate`. Both strings carry the
+    // "MB valyuta kursi bo'yicha:" prefix, so nesting one inside the other said it twice --
+    // visible in the owner's screenshot of 2026-11-28 as *"MB valyuta kursi bo'yicha: MB valyuta
+    // kursi bo'yicha: 1 USD = 12,017.7 UZS"*. `confirmCbuRate` is the wrapper for a **bare**
+    // label, which is what the server sends; nothing passes one here.
+    rateLabel,
+    figures,
     cp('confirmContinue'),
   ]
     .filter(Boolean)
@@ -855,6 +892,65 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
   // and a credit lands inside tolerance and needs nothing further — which is the point.
   const explained = fxExplained || apExplained || splitFxValid || giveawayExplained;
   const unexplained = explained ? 0 : remainingAfterDiscount;
+  /**
+   * What is still unexplained, **after the bank transfer has taken its share**.
+   *
+   * ⚠️ `base.short` is the gap against the **cash**, so on a sale with a wire it overstates the
+   * problem by the whole wire. The owner found it on 2026-11-28: a $20 sale with 200 000 som typed
+   * and 100 000 of it wired showed *"$11.68 kam"* and filled Chegirma with **11.68** — which the
+   * server then refused, *"Discount 11.68 USD exceeds the unpaid remainder 11.67 USD"*. Nasiya,
+   * reading `creditAmount`, offered the true **3.33** and was accepted. Two boxes on one screen
+   * disagreeing about the size of one gap, and the one that was wrong was the one that filled
+   * itself in.
+   *
+   * A prefill that produces a refusal is worse than an empty box — the same rule the transfer
+   * prefill is under.
+   */
+  //
+  // Written as **due minus what was entered**, which is the same number: `base.short` is
+  // `due - paid` and `paid` already has the wire taken off it, so subtracting the wire again
+  // puts it back. Saying it this way means the sentence and the four lines below are the same
+  // arithmetic rather than two that have to be kept in step.
+  const shortToExplain = Math.max(0, base.due - (base.postedGross ?? 0));
+
+  /**
+   * Where the shortage comes from, for the four lines under the warning.
+   *
+   * Figures in **som with the dollar value beside them**, as the owner asked, so a som-paying
+   * customer's screen reads in the currency they handed over whatever the goods were priced in.
+   * `null` when there is no rate to convert with; the caller then shows nothing rather than a
+   * guess.
+   */
+  const rateNum = Number(cbuRate);
+  const rateOk = Number.isFinite(rateNum) && rateNum > 0;
+  const typedUzs = parseFloat(paymentFormData.uzs) || 0;
+  const typedUsd = parseFloat(paymentFormData.usd) || 0;
+  const inSom = (v) => (base.sc === 'UZS' ? v : (rateOk ? v * rateNum : null));
+  const inUsd = (v) => (base.sc === 'USD' ? v : (rateOk ? v / rateNum : null));
+  const shortfallBreakdown =
+    base.sc === 'UZS' || rateOk
+      ? {
+        requiredSom: inSom(base.due),
+        requiredUsd: inUsd(base.due),
+        // ⚠️ Read off the **typed** figures, never off `postedGross`: that is rounded to the
+        // cent, and converting it back gave `199,975` for a som box holding 200,000 -- a figure
+        // nobody typed, in the one line whose job is to say what was typed. The same round-trip
+        // that produced 699,960 in the transfer prefill.
+        enteredSom: typedUzs + (rateOk ? typedUsd * rateNum : 0),
+        enteredUsd: inUsd(base.postedGross ?? 0),
+        // The wire as typed, never converted and back: it is already som.
+        wiredSom: transferSom > 0 ? transferSom : 0,
+        wiredUsd: transferAmount > 0 ? transferAmount : 0,
+        // Required less entered, so the four lines add up on screen -- which is the only
+        // reason somebody reads a breakdown. The dollar column is the same shortfall in the
+        // sale's own currency, so it agrees with the sentence above to the cent.
+        missingSom: Math.max(
+          0, inSom(base.due) - (typedUzs + (rateOk ? typedUsd * rateNum : 0)),
+        ),
+        missingUsd: inUsd(shortToExplain),
+      }
+      : null;
+
   const differenceNeedsClassification =
     sharesExceedGap
     || transferExceedsPayment
@@ -870,6 +966,8 @@ export function computePaymentDifferenceMeta(sale, paymentFormData, cbuRate) {
 
   return {
     ...base,
+    shortToExplain,
+    shortfallBreakdown,
     discountAmount,
     remainingAfterDiscount,
     // What the customer is owed back, before any change is entered — the number the form

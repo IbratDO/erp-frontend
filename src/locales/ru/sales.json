@@ -90,6 +90,7 @@
     "confirmSplitLineUzsWithEquiv": "- {{amount}} (эквивалент {{equiv}} по курсу ЦБ)",
     "confirmSplitLineUzs": "- {{amount}}",
     "confirmSplitLineUsdWithEquiv": "- {{amount}} (эквивалент {{equiv}} по курсу ЦБ)",
+    "confirmSplitLineTransfer": "  из них перечисление: {{amount}} ({{equiv}})",
     "confirmSplitLineUsd": "- {{amount}}",
     "confirmSplitTotal": "Итого оплата (в {{currency}}): {{total}}",
     "giveawayOption": "Отдать бесплатно (без оплаты)",
@@ -113,7 +114,13 @@
     "perLineHint": "Сумма выше распределена по остатку каждого товара. При необходимости измените любую строку.",
     "perLineEdited": "Строки изменены вручную — сумма выше равна их итогу.",
     "perLineItem": "Товар",
-    "perLineResplit": "Распределить заново"
+    "perLineResplit": "Распределить заново",
+    "breakdown": {
+      "required": "Нужно:",
+      "entered": "Внесено:",
+      "wired": "из них перечисление:",
+      "missing": "Не хватает:"
+    }
   },
   "cancelReserved": "Отменить бронь",
   "fromOrder": "По заказу",

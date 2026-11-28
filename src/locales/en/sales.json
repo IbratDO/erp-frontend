@@ -90,6 +90,7 @@
     "confirmSplitLineUzsWithEquiv": "- {{amount}} (equivalent to {{equiv}} at CBU rate)",
     "confirmSplitLineUzs": "- {{amount}}",
     "confirmSplitLineUsdWithEquiv": "- {{amount}} (equivalent to {{equiv}} at CBU rate)",
+    "confirmSplitLineTransfer": "  of which bank transfer: {{amount}} ({{equiv}})",
     "confirmSplitLineUsd": "- {{amount}}",
     "confirmSplitTotal": "Total payment (in {{currency}}): {{total}}",
     "giveawayOption": "Give away free (no payment)",
@@ -113,7 +114,13 @@
     "perLineHint": "The amount above is split by what each item still owes. Change any line if it was paid differently.",
     "perLineEdited": "Lines edited by hand — the amount above is their total.",
     "perLineItem": "Item",
-    "perLineResplit": "Split again"
+    "perLineResplit": "Split again",
+    "breakdown": {
+      "required": "Required:",
+      "entered": "Entered:",
+      "wired": "of which bank transfer:",
+      "missing": "Missing:"
+    }
   },
   "cancelReserved": "Cancel reservation",
   "fromOrder": "From order",

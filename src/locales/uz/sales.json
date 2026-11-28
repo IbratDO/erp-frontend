@@ -90,6 +90,7 @@
     "confirmSplitLineUzsWithEquiv": "- {{amount}} (MB kursi bo‘yicha {{equiv}} ga teng)",
     "confirmSplitLineUzs": "- {{amount}}",
     "confirmSplitLineUsdWithEquiv": "- {{amount}} (MB kursi bo‘yicha {{equiv}} ga teng)",
+    "confirmSplitLineTransfer": "  shundan bank o‘tkazmasi: {{amount}} ({{equiv}})",
     "confirmSplitLineUsd": "- {{amount}}",
     "confirmSplitTotal": "Jami to‘lov ({{currency}}): {{total}}",
     "giveawayOption": "Bepul berish (pul olinmaydi)",
@@ -113,7 +114,13 @@
     "perLineHint": "Yuqoridagi summa har bir mahsulotning qoldig'iga qarab bo'lindi. Kerak bo'lsa, istalgan qatorni o'zgartiring.",
     "perLineEdited": "Qatorlar qo'lda o'zgartirildi — yuqoridagi summa ularning yig'indisi.",
     "perLineItem": "Mahsulot",
-    "perLineResplit": "Qayta taqsimlash"
+    "perLineResplit": "Qayta taqsimlash",
+    "breakdown": {
+      "required": "Kerak:",
+      "entered": "Kiritildi:",
+      "wired": "shundan bank o‘tkazmasi:",
+      "missing": "Yetishmayapti:"
+    }
   },
   "cancelReserved": "Band qilishni bekor qilish",
   "fromOrder": "Buyurtmadan",

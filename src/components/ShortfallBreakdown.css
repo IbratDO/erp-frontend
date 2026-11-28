@@ -1,0 +1,68 @@
+/*
+ * The four lines under the shortfall warning: what the sale needs, what was entered, how much of
+ * that is coming by bank, and what is missing.
+ *
+ * Added 2026-11-28 on the owner's ask. Every figure was already on the screen somewhere and none
+ * of them could be reconciled with the others — a $20 sale showing "200,000 so'm" in one place and
+ * a total of "$8.32" in another, with the 100,000 wired between them written down nowhere.
+ *
+ * A definition list rather than a table: it is four pairs, it has no header row, and it has to sit
+ * inside a form column that is already narrow on a phone.
+ */
+.shortfall-breakdown {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-left: 3px solid #cbd5e0;
+  background: #f7fafc;
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+
+.shortfall-breakdown__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shortfall-breakdown__row dt {
+  color: #4a5568;
+  margin: 0;
+}
+
+.shortfall-breakdown__row dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The wire is part of what was entered, not a fifth figure beside it, so it is indented and
+   quieter — the indent is the whole of what says "of which". */
+.shortfall-breakdown__row.is-sub dt,
+.shortfall-breakdown__row.is-sub dd {
+  color: #718096;
+}
+
+.shortfall-breakdown__row.is-sub dt {
+  padding-left: 12px;
+}
+
+/* The answer the person is looking for. */
+.shortfall-breakdown__row:last-child dt,
+.shortfall-breakdown__row:last-child dd {
+  color: #c53030;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .shortfall-breakdown {
+    border-left-color: #4a5568;
+    background: #2d3748;
+  }
+
+  .shortfall-breakdown__row dt { color: #cbd5e0; }
+  .shortfall-breakdown__row.is-sub dt,
+  .shortfall-breakdown__row.is-sub dd { color: #a0aec0; }
+  .shortfall-breakdown__row:last-child dt,
+  .shortfall-breakdown__row:last-child dd { color: #fc8181; }
+}

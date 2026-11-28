@@ -92,7 +92,35 @@ describe('the shortfall panel', () => {
   it('says how much is short', () => {
     // ⚠️ It said only "the payment is less than the amount". The figure was already computed and
     // already used below to pre-fill the discount box; it simply was not shown.
-    expect(panel()).toMatch(/formatDisplayAmount\(meta\.short, meta\.sc\)/);
+    //
+    // **Inverted on 2026-11-28, not repaired.** It pinned `meta.short`, which is the gap against
+    // the *cash* and therefore overstates the problem by the whole bank transfer: a $20 sale with
+    // 200 000 som typed and 100 000 wired announced "$11.68 kam" and filled Chegirma with 11.68,
+    // which the server refused outright while Nasiya offered the true 3.36. The panel now reads
+    // `shortfall`, which nets the wire off. This test caught the change, which is what it is for.
+    expect(panel()).toMatch(/formatDisplayAmount\(shortfall, meta\.sc\)/);
+    expect(panel()).toMatch(/meta\.shortToExplain/);
+  });
+
+  it('shows where the shortage comes from', () => {
+    // The owner's ask of 2026-11-28: every figure was already on the screen somewhere and none of
+    // them could be reconciled with the others.
+    const p = panel();
+    for (const row of ['required', 'entered', 'wired', 'missing']) {
+      expect(p).toContain(`'${row}'`);
+    }
+    expect(p).toContain('meta.shortfallBreakdown');
+  });
+
+  it.each(LANGS)('%s names the four breakdown rows', (lang) => {
+    const b = ns(lang, 'sales').completePay.breakdown;
+    for (const row of ['required', 'entered', 'wired', 'missing']) {
+      expect(typeof b[row]).toBe('string');
+      expect(b[row].length).toBeGreaterThan(0);
+    }
+    // The wire is part of what was entered, so its label has to read as a sub-line rather than
+    // as a fifth figure beside it.
+    expect(b.wired).not.toBe(b.entered);
   });
 
   it.each(LANGS)('%s carries the amount in both hints', (lang) => {

@@ -2313,6 +2313,7 @@ const Sales = () => {
               cbuRate,
               paidInSaleCurrency: meta.paid,
               exchangeRate: sellReservedExchangeRate,
+              transferSom: meta.transferSom,
             }),
           )
         ) {

@@ -366,6 +366,7 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
               cbuRate: advanceCheck.cbuRate,
               paidInSaleCurrency: advanceCheck.paidInSaleCurrency,
               exchangeRate,
+              transferSom: meta.transferSom,
             }),
           )
         ) {
@@ -385,6 +386,7 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
               cbuRate,
               paidInSaleCurrency: meta.paid,
               exchangeRate,
+              transferSom: meta.transferSom,
             }),
           )
         ) {

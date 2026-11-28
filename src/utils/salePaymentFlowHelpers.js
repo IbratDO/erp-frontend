@@ -113,6 +113,7 @@ export async function runSalePaymentSubmitFlow({
           cbuRate: advanceCheck.cbuRate,
           paidInSaleCurrency: advanceCheck.paidInSaleCurrency,
           exchangeRate,
+          transferSom: meta.transferSom,
         }),
       )
     ) {
@@ -134,6 +135,7 @@ export async function runSalePaymentSubmitFlow({
           cbuRate,
           paidInSaleCurrency: meta.paid,
           exchangeRate,
+          transferSom: meta.transferSom,
         }),
       )
     ) {

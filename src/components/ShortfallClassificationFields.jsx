@@ -2,6 +2,7 @@ import React from 'react';
 import AmountInput from './AmountInput';
 import { formatDisplayAmount } from '../utils/currencyFormat';
 import { usePermissions } from '../hooks/usePermissions';
+import './ShortfallBreakdown.css';
 
 /**
  * Discount / currency-difference classification for a payment shortfall.
@@ -22,6 +23,11 @@ import { usePermissions } from '../hooks/usePermissions';
 export default function ShortfallClassificationFields({
   form, setForm, meta, t, allowCredit = false,
 }) {
+  // What still has to be explained. `meta.short` is the gap against the **cash**, so it
+  // overstates the problem by the whole bank transfer; `shortToExplain` has the wire's share
+  // taken off and is the figure the server will accept. Older callers may pass a meta without
+  // it, so the old field is the fallback rather than a crash.
+  const shortfall = meta.shortToExplain != null ? meta.shortToExplain : meta.short;
   // Gated here rather than at the four call sites, so none of them can forget it. `allowCredit`
   // stays the per-call-site opt-in it always was — the courier's own step 1 passes false — and the
   // permission narrows it further: it is masked for everyone when the shop has nasiya switched off.
@@ -59,20 +65,58 @@ export default function ShortfallClassificationFields({
       <p style={{ margin: '0 0 10px', fontSize: '0.9em', color: '#555', lineHeight: 1.45 }}>
         {t(
           creditOffered ? 'completePay.shortfallHintCredit' : 'completePay.shortfallHint',
-          { amount: formatDisplayAmount(meta.short, meta.sc) },
+          { amount: formatDisplayAmount(shortfall, meta.sc) },
         )}
       </p>
+      {/*
+        Where the shortage comes from. The owner asked for it on 2026-11-28 after meeting a screen
+        that said "$11.68 kam" beside a Nasiya box offering 3.36 and a confirm dialog listing
+        200 000 so'm and then a total of $8.32 -- every figure correct on its own and no line
+        saying how they fit together.
+      */}
+      {meta.shortfallBreakdown && (
+        <dl className="shortfall-breakdown">
+          {[
+            ['required', meta.shortfallBreakdown.requiredSom, meta.shortfallBreakdown.requiredUsd, false],
+            ['entered', meta.shortfallBreakdown.enteredSom, meta.shortfallBreakdown.enteredUsd, false],
+            ['wired', meta.shortfallBreakdown.wiredSom, meta.shortfallBreakdown.wiredUsd, true],
+            ['missing', meta.shortfallBreakdown.missingSom, meta.shortfallBreakdown.missingUsd, false],
+          ]
+            // The wire line only when there is one: on a cash sale it would be a row of zeros
+            // explaining nothing.
+            .filter(([key, som]) => som != null && (key !== 'wired' || som > 0))
+            .map(([key, som, usd, indented]) => (
+              <div key={key} className={indented ? 'shortfall-breakdown__row is-sub' : 'shortfall-breakdown__row'}>
+                <dt>{t(`completePay.breakdown.${key}`)}</dt>
+                <dd>
+                  {formatDisplayAmount(som, 'UZS')}
+                  {usd != null && <span> ({formatDisplayAmount(usd, 'USD')})</span>}
+                </dd>
+              </div>
+            ))}
+        </dl>
+      )}
       <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
         <input
           type="checkbox"
           checked={form.balance_shortfall_type === 'discount'}
           onChange={(e) => {
             const checked = e.target.checked;
+            // **Off `shortfall`, not `meta.short`, and rounded to the cent.**
+            //
+            // Off `short` it ignored the wire and the server refused it outright -- 11.68
+            // against an unpaid remainder of 11.67.
+            //
+            // Rounded rather than floored, and that was measured both ways: the server compares
+            // **cent-rounded** figures, so at rate 12 017.7 it accepts 3.36 and refuses 3.35,
+            // while at 12 000 it accepts 3.33 and refuses 3.34. Flooring produced 3.35 at the
+            // first rate -- the refused one -- because `shortfall` carries float dust
+            // (3.3599999999999994) and the floor took it down a cent.
             const def =
-              meta.short > 0
+              shortfall > 0
                 ? meta.sc === 'UZS'
-                  ? String(Math.round(meta.short))
-                  : meta.short.toFixed(2)
+                  ? String(Math.round(shortfall))
+                  : (Math.round(shortfall * 100) / 100).toFixed(2)
                 : '';
             setForm((prev) => ({
               ...prev,
