@@ -79,7 +79,8 @@
     "targetolog": "Targetolog",
     "purchasing_agent": "Xarid agenti",
     "order_viewer": "Buyurtma ko‘ruvchi",
-    "buxgalter": "Buxgalter"
+    "buxgalter": "Buxgalter",
+    "operations_viewer": "Kuzatuvchi (operatsiyalar)"
   },
   "actions": {
     "add": "Qo‘shish",
@@ -204,5 +205,19 @@
     "hint": "Pul aynan qaysi hisobdan chiqqanini tanlang.",
     "autoIncoming": "Avtomatik (naqd)",
     "hintIncoming": "Pul aynan qaysi hisobga tushganini tanlang."
+  },
+  "roleDescriptions": {
+    "founder": "Asoschi — butun tizimga kirish huquqi; daromad qo‘shish va balansni tuzatishdan tashqari.",
+    "admin": "Admin — butun tizim, sozlamalar, foydalanuvchilar va Excel yuklamalari.",
+    "ceo": "Bosh direktor — barcha sotuv, ombor va hisobotlar; kassa va kapital bo‘limlaridan tashqari.",
+    "senior_sales_manager": "Katta sotuv menejeri — barcha xodimlarning sotuvlari, buyurtmalar, qaytarishlar va yetkazib berish.",
+    "sales_manager": "Sotuv menejeri — faqat o‘zining sotuvlari, buyurtma va qaytarishlari.",
+    "dispatcher": "Yetkazib beruvchi — faqat o‘ziga tegishli yetkazmalar va kuryer hisob-kitobi.",
+    "investor": "Investor — barcha hisobotlarni ko‘radi, hech narsa yozmaydi.",
+    "targetolog": "Targetolog — faqat Boshqaruv panelini ko‘radi.",
+    "buxgalter": "Buxgalter — bank o‘tkazmalari, Pul balansi va qarzdorlik hisobotlari; to‘lov qilmaydi.",
+    "purchasing_agent": "Xarid agenti — barcha buyurtmalarni ko‘radi va “Buyurtma berildi” deb belgilaydi.",
+    "order_viewer": "Buyurtma ko‘ruvchi — faqat Buyurtmalar sahifasini ko‘radi, hech narsa yozmaydi.",
+    "operations_viewer": "Kuzatuvchi — Ombor, Sotuvlar va Buyurtmalar sahifalarini ko‘radi, hech narsa yozmaydi."
   }
 }

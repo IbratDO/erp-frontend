@@ -79,7 +79,8 @@
     "targetolog": "Targetolog",
     "purchasing_agent": "Purchasing Agent",
     "order_viewer": "Order viewer",
-    "buxgalter": "Accountant"
+    "buxgalter": "Accountant",
+    "operations_viewer": "Operations viewer"
   },
   "actions": {
     "add": "Add",
@@ -204,5 +205,19 @@
     "hint": "Choose the account the money actually left.",
     "autoIncoming": "Automatic (cash)",
     "hintIncoming": "Choose the account the money actually arrived in."
+  },
+  "roleDescriptions": {
+    "founder": "Founder — full access, except adding income and adjusting the balance.",
+    "admin": "Admin — the whole system, settings, users and Excel imports.",
+    "ceo": "CEO — all sales, stock and reports; no till or capital pages.",
+    "senior_sales_manager": "Senior sales manager — every salesman’s sales, orders, returns and delivery.",
+    "sales_manager": "Sales manager — only their own sales, orders and returns.",
+    "dispatcher": "Dispatcher — only their own deliveries and courier settlement.",
+    "investor": "Investor — reads every report, writes nothing.",
+    "targetolog": "Targetolog — reads the Dashboard only.",
+    "buxgalter": "Accountant — bank transfers, Money balance and debt reports; pays nothing.",
+    "purchasing_agent": "Purchasing agent — sees every order and marks orders as Ordered.",
+    "order_viewer": "Order viewer — reads the Orders page only, writes nothing.",
+    "operations_viewer": "Operations viewer — reads Stock, Sales and Orders, writes nothing."
   }
 }

@@ -3,6 +3,7 @@ import api from '../utils/api';
 import Modal from './Modal';
 import apiGetAll from '../utils/fetchAllPages';
 import { usePermissions } from '../hooks/usePermissions';
+import { roleDescription, roleName } from '../utils/permissions';
 import useAppTranslation from '../hooks/useAppTranslation';
 import PageTitle from './PageTitle';
 import BusyForm, { SubmitButton } from './BusyForm';
@@ -31,6 +32,19 @@ const UserAccountsPanel = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(emptyUser());
+
+  // The description shown under the role picker.
+  //
+  // ⚠️ **Declared here, after `roles` and `formData`, and that placement is not cosmetic.** The
+  // first version sat at the top of the component beside `useAppTranslation`, above the two
+  // `useState` calls it reads — a temporal-dead-zone `ReferenceError` that would have crashed the
+  // Foydalanuvchilar page on open. No test renders this component, so the whole suite passed; the
+  // production build's `no-use-before-define` was the only thing that caught it.
+  //
+  // `formData.role` holds the role's **id as a string** from the select, so the comparison is
+  // deliberately loose about type rather than relying on both sides being the same one.
+  const selectedRole = roles.find((r) => String(r.id) === String(formData.role));
+  const selectedRoleHint = roleDescription(selectedRole, t);
 
   useEffect(() => {
     loadData();
@@ -203,12 +217,28 @@ const UserAccountsPanel = () => {
                   onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                 >
                   <option value="">{t('selectRole')}</option>
+                  {/*
+                    The **translated** name, not the server's `r.name`. The translations have
+                    existed in `common.json` since the roles did; nothing read them for this list,
+                    so an Uzbek form offered "Purchasing Agent" and "Senior Sales Manager". Putting
+                    an Uzbek description under an English name would have read worse than either.
+                  */}
                   {roles.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name}
+                      {roleName(r, t)}
                     </option>
                   ))}
                 </select>
+                {/*
+                  What the chosen role may actually do, in one sentence. Under the select rather
+                  than inside the options: an `<option>` cannot be relied on to wrap or to carry
+                  its own styling across browsers, and the description is a sentence rather than a
+                  label. Shown only once a role is picked, so the form does not open with a line
+                  of text explaining nothing.
+                */}
+                {selectedRoleHint && (
+                  <small className="form-hint">{selectedRoleHint}</small>
+                )}
               </div>
               <div className="form-group">
                 <label>{t('phoneNumber')} *</label>

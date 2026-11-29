@@ -75,6 +75,11 @@ export const ROLE_VISIBLE_MENU_PATHS = {
   // Users tab, so without it nobody could ever change it but an Admin. Mirrors
   // `ROLE_VISIBLE_MENU_PATHS['order_viewer']` on the server.
   order_viewer: ['/orders', '/change-password'],
+  // Ombor, Sotuvlar, Buyurtmalar — the owner's three, in the order the sidebar draws them, plus
+  // the means to change their own password: this account never reaches the Users tab either.
+  // Mirrors `ROLE_VISIBLE_MENU_PATHS['operations_viewer']` on the server, and
+  // `test_the_menu_shows_exactly_the_three` pins that side.
+  operations_viewer: ['/inventory/products', '/sales', '/orders', '/change-password'],
 };
 
 /** Paths hidden for a role even when a permission would allow them. */
@@ -243,6 +248,44 @@ export function getRoleDisplayName(user, t) {
   }
   if (user.role_name) return user.role_name;
   return code.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/**
+ * A role's display name, for a **role object** rather than a user.
+ *
+ * `getRoleDisplayName` above takes a user and is the right thing for a header or a badge; this is
+ * for a list of roles to choose from. Same `roles.<code>` keys, so the two cannot disagree.
+ *
+ * Falls back to the server's `name` -- English, and what the dropdown used to show on its own --
+ * so a role seeded before its translation exists still reads as something rather than blank.
+ */
+export function roleName(role, t) {
+  if (!role) return '';
+  const code = role.code || '';
+  if (t && code) {
+    const translated = t(`common:roles.${code}`, { defaultValue: '' });
+    if (translated) return translated;
+  }
+  return role.name || code.replace(/_/g, ' ');
+}
+
+/**
+ * One short sentence saying what a role may do, for the person assigning it.
+ *
+ * ⚠️ **Translated, not taken from the server.** `Role.description` exists and is sent, but it is
+ * developer prose in English — *"Procurement — confirm supplier orders placed (Order Created →
+ * Ordered)"* — and this is read by whoever is creating an account for a member of staff. The owner
+ * chose translated text on 2026-11-29.
+ *
+ * Returns `''` rather than the English fallback when no translation exists: a blank line is
+ * better than an English sentence in an Uzbek form, and `roleDescriptionsAreComplete` in the
+ * tests makes sure the blank case cannot ship for a role that is actually offered.
+ */
+export function roleDescription(role, t) {
+  if (!role || !t) return '';
+  const code = role.code || '';
+  if (!code) return '';
+  return t(`common:roleDescriptions.${code}`, { defaultValue: '' });
 }
 
 export function isSeniorSalesManager(user) {
