@@ -428,11 +428,43 @@ export function buildSplitCurrencyConfirmMessage({
     .join('\n\n');
 }
 
+/**
+ * The surplus to put in front of the operator, in the sale's own currency.
+ *
+ * ⚠️ **This exists because the popup could not name its own figure, and that mattered more after
+ * slice 32 than before it.**
+ *
+ * `meta.overpaymentAmount` is `paid - due` where `paid` is the **cash**, net of the bank transfer.
+ * On a sale settled by wire the cash is zero, which is never above what is due, so the figure was
+ * `null` and the popup rendered it as `—`. Harmless while a wire over the price was refused
+ * outright; **load-bearing the moment it was allowed**, because that confirmation then became the
+ * only thing between a mistyped wire and a completed sale -- and slice 32's own note claimed it
+ * "names the surplus", which it did not.
+ *
+ * `remainingAfterDiscount` is the figure the rest of the form already uses: what is left once the
+ * discount, the credit and the wire have each taken their named share. It is what
+ * `needsAdditionalProfitConfirm` tests, so the popup now states the same number that decided to
+ * show it -- rather than a second, differently-derived one that can disagree.
+ *
+ * Falls back to the old field so a caller passing a meta from elsewhere is unchanged.
+ */
+export function surplusForDisplay(meta) {
+  const after = meta?.remainingAfterDiscount;
+  if (typeof after === 'number' && Number.isFinite(after) && after > 0) return after;
+  return meta?.overpaymentAmount ?? null;
+}
+
 /** Multiline confirm when payment exceeds amount due (shared by modal and inline flows). */
 export function buildOverpayConfirmMessage(meta, exchangeRate) {
   const dueLabel = formatDisplayAmount(meta.due, meta.sc);
-  const paidLabel = formatDisplayAmount(meta.paid, meta.sc);
-  const excessLabel = formatDisplayAmount(meta.overpaymentAmount, meta.sc);
+  // **Cash and wire together, and the surplus measured against that.** `meta.paid` is the cash
+  // alone, so on a wire-paid sale this line said `Kiritilgan: $0.00` for money that had plainly
+  // been handed over, and the excess came through as `—` because `overpaymentAmount` is derived
+  // from the same cash figure and so was null. See `surplusForDisplay`.
+  const paidLabel = formatDisplayAmount(
+    meta.totalPaidWithTransfer != null ? meta.totalPaidWithTransfer : meta.paid, meta.sc,
+  );
+  const excessLabel = formatDisplayAmount(surplusForDisplay(meta), meta.sc);
   return [
     cp('confirmOverpayTitle'),
     `${cp('confirmOverpayDue')} ${dueLabel} · ${cp('confirmOverpayEntered')} ${paidLabel} · ${cp('confirmOverpayExcess')} ${excessLabel}.`,
@@ -451,8 +483,14 @@ export function buildOverpayConfirmMessage(meta, exchangeRate) {
 /** Multiline confirm when payment exceeds amount due and nothing was selected — additional profit. */
 export function buildAdditionalProfitConfirmMessage(meta, exchangeRate) {
   const dueLabel = formatDisplayAmount(meta.due, meta.sc);
-  const paidLabel = formatDisplayAmount(meta.paid, meta.sc);
-  const excessLabel = formatDisplayAmount(meta.overpaymentAmount, meta.sc);
+  // **Cash and wire together, and the surplus measured against that.** `meta.paid` is the cash
+  // alone, so on a wire-paid sale this line said `Kiritilgan: $0.00` for money that had plainly
+  // been handed over, and the excess came through as `—` because `overpaymentAmount` is derived
+  // from the same cash figure and so was null. See `surplusForDisplay`.
+  const paidLabel = formatDisplayAmount(
+    meta.totalPaidWithTransfer != null ? meta.totalPaidWithTransfer : meta.paid, meta.sc,
+  );
+  const excessLabel = formatDisplayAmount(surplusForDisplay(meta), meta.sc);
   return [
     cp('confirmOverpayTitle'),
     `${cp('confirmOverpayDue')} ${dueLabel} · ${cp('confirmOverpayEntered')} ${paidLabel} · ${cp('confirmOverpayExcess')} ${excessLabel}.`,
