@@ -14,6 +14,9 @@ import {
   buildTotals,
   formatCount,
   formatPercent,
+  formatQuantityTotals,
+  formatRowQuantity,
+  formatSummaryQuantity,
   profitTone,
   reportsForTab,
   sortAccessors,
@@ -151,6 +154,8 @@ export default function Reports() {
     switch (col.type) {
       case 'int':
         return formatCount(raw);
+      case 'qty':
+        return formatRowQuantity(row, col.key);
       case 'percent':
         return formatPercent(raw);
       case 'money':
@@ -222,6 +227,8 @@ export default function Reports() {
         value = formatDisplayAmount(data.summary[card.key], card.currency || 'USD');
       } else if (card.type === 'percent') {
         value = formatPercent(data.summary[card.key]);
+      } else if (card.type === 'qty') {
+        value = formatSummaryQuantity(data.summary, card);
       } else {
         // The branch that used to catch everything. A raw `Number()` here is what put
         // 29.930161914131648 on screen where the report meant 29.9%.
@@ -502,9 +509,15 @@ export default function Reports() {
                         if (totals[col.key] !== undefined) {
                           // `sumField` adds floats, so even a tidy column of money can total
                           // 12343.879999999999. Rounded by the same rule as the cells above it.
-                          const value = col.type === 'money'
-                            ? formatDisplayAmount(totals[col.key], col.currency || 'USD')
-                            : formatCount(totals[col.key]);
+                          let value;
+                          if (col.type === 'money') {
+                            value = formatDisplayAmount(totals[col.key], col.currency || 'USD');
+                          } else if (col.type === 'qty') {
+                            // One figure per unit: kg are never added to pieces.
+                            value = formatQuantityTotals(totals[col.key]);
+                          } else {
+                            value = formatCount(totals[col.key]);
+                          }
                           return <td key={col.key}><strong>{value}</strong></td>;
                         }
                         return <td key={col.key} />;

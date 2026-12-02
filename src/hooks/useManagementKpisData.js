@@ -10,6 +10,8 @@ export default function useManagementKpisData({
   marketingCustomerGranularity,
   inventoryValueGranularity,
   salesIncomeGranularity,
+  // Which unit the quantity charts count in (pieces unless the page has a reason to ask).
+  quantityUnit = 'piece',
   enabled,
   marketingOnly = false,
   errorMessage = 'Failed to load management KPIs',
@@ -32,6 +34,7 @@ export default function useManagementKpisData({
       marketing_customer_granularity: marketingCustomerGranularity,
       inventory_value_granularity: inventoryValueGranularity,
       sales_income_granularity: salesIncomeGranularity,
+      quantity_unit: quantityUnit,
       include_turnover: false,
     };
     try {
@@ -75,7 +78,7 @@ export default function useManagementKpisData({
     // linter caught `inventoryValueGranularity` missing, which would have been a toggle that
     // visibly moves and does nothing.
     marketingCustomerGranularity, inventoryValueGranularity, salesIncomeGranularity,
-    enabled, marketingOnly, errorMessage,
+    quantityUnit, enabled, marketingOnly, errorMessage,
   ]);
 
   useEffect(() => {

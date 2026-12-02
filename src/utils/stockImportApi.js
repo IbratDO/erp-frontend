@@ -35,8 +35,15 @@ export function previewStockImport(api, file) {
  * again and re-decides every one, so there is no point sending the verdict it gave us — and no way to
  * talk it into buying against a product the file did not name.
  */
-export function commitStockImport(api, rows) {
-  return api.post('/inventory/import_commit/', { rows });
+/**
+ * Buy the previewed rows. `idempotencyKey` is minted once per preview: committing the same preview
+ * twice -- a double-click, a retried request, a second tab -- buys once, and the second answer is
+ * the first one's result. A new file, or the same file previewed again, gets a new key.
+ */
+export function commitStockImport(api, rows, idempotencyKey) {
+  const body = { rows };
+  if (idempotencyKey) body.idempotency_key = idempotencyKey;
+  return api.post('/inventory/import_commit/', body);
 }
 
 /** The empty workbook, with its headings in the language the screen is in. */

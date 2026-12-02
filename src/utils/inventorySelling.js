@@ -132,7 +132,8 @@ export function inventorySellingTotals(rows) {
   let uzs = 0;
   let usd = 0;
   for (const row of rows || []) {
-    const qty = parseInt(row?.quantity, 10) || 0;
+    // `Number`: 125.5 kg at 14 000 is worth 1 757 000, not 125 x 14 000.
+    const qty = Number(row?.quantity) || 0;
     if (qty <= 0) continue;
     const legs = layerSellingLegs(row);
     uzs += legs.uzs * qty;

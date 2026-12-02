@@ -1,3 +1,4 @@
+import { formatByUnit, sumByUnit, UNIT_PIECE } from './quantity';
 /** Build grouped display rows for the Sales table (multi-item checkout = one row). */
 
 /** Line-item discount (list vs final price) plus completion remainder recorded as discount. */
@@ -72,7 +73,19 @@ export function aggregateGroupSales(groupSales) {
   // Cancelled lines (including declined-at-the-door items) never counted as revenue/quantity —
   // matches P&L/Balance Sheet, which exclude 'cancelled' sales entirely.
   const activeSales = groupSales.filter((s) => s.status !== 'cancelled');
-  const quantity = activeSales.reduce((sum, s) => sum + (parseInt(s.quantity, 10) || 0), 0);
+  // One total per unit; `quantity` keeps its old meaning (pieces) so every pieces-only screen
+  // reads exactly what it did. A basket of a phone and 2.5 kg of sugar is not "3.5" of anything.
+  const quantitiesByUnit = sumByUnit(
+    activeSales, (s) => s.product_detail?.unit || UNIT_PIECE, (s) => s.quantity,
+  );
+  const units = Object.keys(quantitiesByUnit);
+  // A number when every line shares a unit -- pieces exactly as before, or 4.5 kg across two kg
+  // lines -- and null when they do not, so nothing divides a total price by "1 phone + 2.5 kg".
+  const quantity = units.length <= 1 ? (quantitiesByUnit[units[0]] || 0) : null;
+  // What a cell prints: the bare number for pieces (unchanged), the unit for anything else.
+  const quantityLabel = units.length === 1 && units[0] === UNIT_PIECE
+    ? quantity
+    : formatByUnit(quantitiesByUnit);
   const totalAmount = activeSales.reduce((sum, s) => sum + (parseFloat(s.total_amount) || 0), 0);
   const totalDiscount = activeSales.reduce(
     (sum, s) => sum + (parseFloat(s.total_discount_amount) || 0),
@@ -117,6 +130,8 @@ export function aggregateGroupSales(groupSales) {
         ? `#${ids[0]}–${ids[ids.length - 1]}`
         : `#${ids[0]}`,
     quantity,
+    quantityLabel,
+    quantitiesByUnit,
     totalAmount,
     totalDiscount,
     completionDiscount,
@@ -162,13 +177,16 @@ export function buildCombinedSaleForGroup(groupSales) {
   if (!groupSales?.length) return null;
   const agg = aggregateGroupSales(groupSales);
   const { first, quantity, totalAmount, totalDiscount, completionDiscount } = agg;
-  const unit = quantity > 0 ? totalAmount / quantity : 0;
+  // A basket mixing units has no meaningful average price, so it is presented as one basket at
+  // its total: quantity x price still equals what is owed, which is all the payment form reads.
+  const mixed = quantity == null;
+  const unit = !mixed && quantity > 0 ? totalAmount / quantity : (mixed ? totalAmount : 0);
   return {
     ...first,
     id: first.id,
     isSaleGroup: true,
     groupSales,
-    quantity,
+    quantity: mixed ? 1 : quantity,
     selling_price: unit,
     discount_price: null,
     total_amount: totalAmount,

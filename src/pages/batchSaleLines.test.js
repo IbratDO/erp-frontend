@@ -40,7 +40,7 @@ describe('emptyBatchLine', () => {
       // `catalog_price` joined the list when selling above the shelf price was allowed: it holds
       // the shop's own figure, which `list_price` no longer does once a higher price is typed.
       'catalog_price', 'category', 'discount_price', 'inventory_batch_id', 'key', 'layer',
-      'list_price', 'packageLines', 'product', 'quantity', 'selling_price',
+      'list_price', 'packageLines', 'product', 'quantity', 'selling_price', 'unit',
     ]);
   });
 

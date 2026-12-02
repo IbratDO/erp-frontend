@@ -10,6 +10,13 @@ import { resolveLayerListPrice } from '../utils/productCost';
 import { usdToUzs, uzsToUsd } from '../utils/saleCompletePayHelpers';
 import { layerSellingQuote } from '../utils/inventorySelling';
 import { layerAvailableQty, layerHeldSales } from './batchSaleChecks';
+import {
+  addQuantities,
+  lineTotal,
+  parseQuantity,
+  sumByUnit,
+  UNIT_PIECE,
+} from '../utils/quantity';
 
 export const EMPTY_PKG_LINES = () => [{ key: `${Date.now()}`, package_type: '', quantity: 1 }];
 
@@ -45,6 +52,7 @@ export function clearLayerFromLine(line) {
     selling_price: '',
     discount_price: '',
     catalog_price: '',
+    unit: UNIT_PIECE,
     packageLines: EMPTY_PKG_LINES(),
   };
 }
@@ -77,6 +85,9 @@ export function applyLayerToLine(line, layerId, ctx) {
     layer: layerId,
     product: layer ? String(layer.product) : '',
     inventory_batch_id: layer ? String(layer.batch_id) : '',
+    // The product's unit travels with the line: it decides whether 2.5 is a valid quantity, how
+    // the input steps, and which total the line belongs to.
+    unit: product?.unit || UNIT_PIECE,
     category: product?.category || line.category,
     list_price: formatted,
     selling_price: formatted,
@@ -93,7 +104,8 @@ export function applyLayerToLine(line, layerId, ctx) {
 function quantityAlreadyOnLines(lines, layerId) {
   return lines
     .filter((l) => String(l.layer) === String(layerId))
-    .reduce((sum, l) => sum + (parseInt(l.quantity, 10) || 0), 0);
+    // Exact, in tenths: 0.1 + 0.2 kg is 0.3, not 0.30000000000000004.
+    .reduce((sum, l) => addQuantities(sum, Number(l.quantity) || 0), 0);
 }
 
 /**
@@ -154,7 +166,9 @@ export function applyScanToBatchLines(lines, pickerItem, ctx) {
     const next = lines.slice();
     next[existingIndex] = {
       ...target,
-      quantity: String((parseInt(target.quantity, 10) || 0) + 1),
+      // One more, as a scan always did. For a kg/g/m line the cashier then types the weighed
+      // amount; nothing here guesses a weight.
+      quantity: String(addQuantities(Number(target.quantity) || 0, 1)),
     };
     return { lines: next, result: { kind: 'incremented', key: target.key, label } };
   }
@@ -306,25 +320,34 @@ export function currencyForFirstLine(lines, inventory, products) {
  * showing beside it — a basket can be discounted heavily one line at a time without anybody
  * noticing the size of it until the day is totalled up.
  */
-export function batchLineTotals(lines) {
-  let quantity = 0;
+export function batchLineTotals(lines, saleCurrency) {
   let amount = 0;
   let discount = 0;
   let filledLines = 0;
+  const counted = [];
 
   for (const l of lines || []) {
     if (!l?.layer) continue;
     filledLines += 1;
-    const qty = parseInt(l.quantity, 10);
-    if (!Number.isFinite(qty) || qty <= 0) continue;
-    quantity += qty;
+    // A line counts once its quantity is valid for its own unit. A half-typed "2." or a
+    // refused "2.55" kg is the seller mid-thought, and folding it in would make the total jump.
+    const { value } = parseQuantity(l.quantity, l.unit || UNIT_PIECE);
+    if (value == null) continue;
+    const qty = Number(value);
+    counted.push({ unit: l.unit || UNIT_PIECE, quantity: qty });
+    // `lineTotal` -- the server's own rule, so the basket shows what will be charged: price x
+    // count for whole quantities, half-up to whole soum (or the cent) for 2.5 kg.
     const unit = parsePriceNum(l.selling_price);
-    if (unit != null && unit > 0) amount += unit * qty;
+    if (unit != null && unit > 0) amount += lineTotal(qty, unit, saleCurrency);
     const off = parsePriceNum(l.discount_price);
-    if (off != null && off > 0) discount += off * qty;
+    if (off != null && off > 0) discount += lineTotal(qty, off, saleCurrency);
   }
 
-  return { quantity, amount, discount, filledLines };
+  // `quantity` is pieces only -- every figure it ever held in a pieces-only shop. The rest are in
+  // `quantitiesByUnit`, one total per unit, never added together.
+  const quantitiesByUnit = sumByUnit(counted);
+  const quantity = quantitiesByUnit[UNIT_PIECE] || 0;
+  return { quantity, quantitiesByUnit, amount, discount, filledLines };
 }
 
 /**
@@ -342,12 +365,28 @@ export function batchLineTotals(lines) {
  *
  * Rounded to what the currency can express: whole som, cents for dollars.
  */
+/**
+ * A line's quantity as the API receives it: a number, exactly as before for pieces (blank still
+ * means one), and the exact value for kg, g and m -- never truncated. A value not valid for the
+ * line's unit goes as typed, so the server refuses it with its own message instead of the basket
+ * quietly selling 2 of a 2.5.
+ */
+function basketQuantity(line) {
+  const raw = line.quantity;
+  if (raw == null || String(raw).trim() === '') return 1;
+  const { value } = parseQuantity(raw, line.unit || UNIT_PIECE);
+  return value == null ? String(raw) : Number(value);
+}
+
 export function batchItemFromLine(line, saleCurrency) {
   const discount = parsePriceNum(line.discount_price) || 0;
   const priceForApi = parsePriceNum(discount > 0 ? line.list_price : line.selling_price);
   const row = {
     product: parseInt(line.product, 10),
-    quantity: parseInt(String(line.quantity), 10) || 1,
+    // The text that was typed, made canonical -- "2.5", "3" -- never truncated. Anything not valid
+    // for the line's unit goes as typed, so the server refuses it with its own message instead of
+    // the basket quietly selling 2 of a 2.5.
+    quantity: basketQuantity(line),
     selling_price:
       priceForApi != null
         ? (String(saleCurrency).toUpperCase() === 'UZS'

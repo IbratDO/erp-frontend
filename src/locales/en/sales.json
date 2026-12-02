@@ -413,7 +413,8 @@
     "step3SuccessGroup": "Delivery cost paid for {{count}} item(s).",
     "returnPendingTitle": "Items awaiting physical return",
     "returnPendingIntro": "These items were declined by the customer and are still with the courier. Confirm once they are physically back at the shop — stock is restored only then.",
-    "returnPendingItem": "Sale #{{id}} — {{product}} ({{count}} pcs)",
+    "returnPendingItem": "Sale #{{id}} — {{product}} ({{qty}})",
+    "qtyPieces": "{{count}} pcs",
     "confirmReturnButton": "Confirm returned",
     "confirmReturnPrompt": "Confirm \"{{product}}\" is back at the shop? Stock will be restored.",
     "confirmReturnSuccess": "Return confirmed — stock restored.",
@@ -538,7 +539,11 @@
       "product-stock": "Not enough in stock: {{need}} needed, {{available}} available.",
       "product-held": "This product is held by an unfinished sale: {{sales}}. Free: {{available}}, needed: {{need}}. Finish or cancel that sale first.",
       "package-missing": "There is no “{{type}}” packaging in stock.",
-      "package-stock": "Not enough “{{type}}” packaging: {{need}} needed, {{have}} available."
+      "package-stock": "Not enough “{{type}}” packaging: {{need}} needed, {{have}} available.",
+      "qty-whole": "Product #{{pid}} is sold by the piece: the quantity must be a whole number.",
+      "qty-one-place": "Product #{{pid}}: the quantity may have at most one decimal place.",
+      "qty-zero": "Product #{{pid}}: the quantity must be greater than zero.",
+      "qty-invalid": "Product #{{pid}}: the quantity is not a number."
     }
   },
   "gateway": {
@@ -601,7 +606,24 @@
     "unresolvedBody": "{{provider}} did not answer. The money may have been taken, so we will not try again — we will ask {{provider}} first.",
     "unresolvedTitle": "The outcome is unclear",
     "uzcard": "UZCARD",
-    "waitingForScan": "Scan the QR code"
+    "waitingForScan": "Scan the QR code",
+    "takenCard": "{{amount}} soum taken by card {{card}}. RRN {{rrn}}.",
+    "introTerminal": "Enter the amount and send it to the terminal. The customer then taps or inserts a {{provider}} card and types the PIN on the terminal.",
+    "sendToTerminal": "Send to terminal",
+    "sendingToTerminal": "Sending…",
+    "waitingForCard": "Ask the customer to put the card on the terminal…",
+    "cancelTerminal": "Cancel",
+    "cancelTerminalHint": "Cancelling… If the customer has already paid, the payment will still go through and show here.",
+    "paidCard": "Paid",
+    "terminalTimedOutTitle": "No answer from the terminal",
+    "terminalTimedOutBody": "The terminal has not answered for several minutes. Do not take the payment again: check the terminal's screen and receipt. The payment is on the needs-check list.",
+    "unresolvedTerminalBody": "The terminal did not give a clear answer, so the card may have been charged. Do not take the payment again — check the terminal's receipt. It is on the needs-check list.",
+    "errCancel": "The cancel request could not be sent. Cancel on the terminal itself.",
+    "failTerminalExpired": "The terminal did not pick up the payment. Check that it is on, online and in integration mode. No money was taken.",
+    "failTerminalCancelled": "The payment was cancelled before the terminal started it. No money was taken.",
+    "failTerminalNotCollected": "The terminal has not picked up the payment. Check that it is on and in integration mode.",
+    "failTerminalRejected": "The terminal server refused the request. No money was taken. Check the Humo settings.",
+    "failTerminalUnclear": "The terminal did not give a clear answer. The card may have been charged."
   },
   "gatewayPage": {
     "askAboutId": "Ask {{provider}}",

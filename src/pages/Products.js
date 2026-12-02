@@ -18,6 +18,8 @@ import ProductImportModal from '../components/ProductImportModal';
 import { matchesProductCatalogFilters, getCascadedFilterOptions, getCascadedDateOptions } from '../utils/productFilterUtils';
 import './TablePage.css';
 import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
+import { useSettings } from '../contexts/SettingsContext';
+import { enabledUnits, UNIT_PIECE } from '../utils/quantity';
 import {
   categoryTypeLabel,
   productCategoryTypeOptions,
@@ -165,6 +167,25 @@ const Products = () => {
   };
   const [showForm, setShowForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  // Which units a new product may take. `SettingsProvider` boots on the public endpoint, which
+  // carries only the shop's name, so the whole row is fetched here -- otherwise the switches would
+  // read as off for ever and the picker would never appear.
+  const { settings, refreshSettings } = useSettings();
+  useEffect(() => {
+    refreshSettings?.();
+  }, [refreshSettings]);
+  // The unit column appears once it can say something: a unit other than pieces is switched on, or
+  // some product already uses one. A pieces-only shop sees its table exactly as before.
+  const showUnitColumn = useMemo(
+    () => enabledUnits(settings).length > 1
+      || (products || []).some((p) => p.unit && p.unit !== UNIT_PIECE),
+    [settings, products],
+  );
+  const unitChoices = useMemo(() => {
+    const units = enabledUnits(settings);
+    const own = editingProduct?.unit;
+    return own && !units.includes(own) ? [...units, own] : units;
+  }, [settings, editingProduct]);
   const [filters, setFilters] = useState({
     category_type: '',
     category: [],
@@ -183,6 +204,7 @@ const Products = () => {
     model: '',
     size: '',
     color: '',
+    unit: UNIT_PIECE,
   });
   const [selectedSizes, setSelectedSizes] = useState([]);
   const [selectedColors, setSelectedColors] = useState([]);
@@ -415,6 +437,7 @@ const Products = () => {
       model: '',
       size: '',
       color: '',
+      unit: UNIT_PIECE,
     });
   }, []);
 
@@ -558,6 +581,7 @@ const Products = () => {
       model: product.model,
       size: product.size,
       color: product.color,
+      unit: product.unit || UNIT_PIECE,
     });
     setShowForm(true);
   };
@@ -715,6 +739,26 @@ const Products = () => {
                   aria-label={t('model')}
                 />
               </div>
+              {/* O'lchov birligi. Shown only when there is a choice to make: a shop with only
+                  pieces switched on -- every shop, until somebody turns kg/g/m on -- sees no new
+                  field. A product being edited keeps its own unit in the list even if that unit
+                  has since been switched off, so editing never quietly re-labels its stock. The
+                  server refuses a change once the product has history; the form does not try to
+                  second-guess that. */}
+              {unitChoices.length > 1 ? (
+                <div className="form-group">
+                  <label htmlFor="product-unit">{t('units.label', { ns: 'common' })}</label>
+                  <select
+                    id="product-unit"
+                    value={formData.unit || UNIT_PIECE}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                  >
+                    {unitChoices.map((unit) => (
+                      <option key={unit} value={unit}>{t(`units.${unit}`, { ns: 'common' })}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <div className="form-group">
                 <label>
                   {t('size')}
@@ -1218,13 +1262,14 @@ const Products = () => {
               <SortableTh columnId="color" sortCol={productSort.sortCol} sortDir={productSort.sortDir} onSort={productSort.onHeaderClick}>
                 {t('color')}
               </SortableTh>
+              {showUnitColumn ? <th>{t('units.label', { ns: 'common' })}</th> : null}
               <th>{t('table.actions', { ns: 'common' })}</th>
             </tr>
           </thead>
           <tbody>
             {filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="8" style={{ textAlign: 'center' }}>
+                <td colSpan={showUnitColumn ? 9 : 8} style={{ textAlign: 'center' }}>
                   {t('noProducts')}
                 </td>
               </tr>
@@ -1243,6 +1288,9 @@ const Products = () => {
                   <td>{product.model}</td>
                   <td><strong>{product.size}</strong></td>
                   <td><strong>{product.color}</strong></td>
+                  {showUnitColumn ? (
+                    <td>{t(`units.${product.unit || 'piece'}`, { ns: 'common' })}</td>
+                  ) : null}
                   <td>
                     {canUpdate && (
                     <button

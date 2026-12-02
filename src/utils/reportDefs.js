@@ -16,6 +16,11 @@
  * a total needs a single total; that report carries its own combined column and says what rate it
  * used.
  */
+import {
+  formatByUnit, formatQuantity, formatQuantityTotals, normalizeUnit, UNIT_PIECE,
+} from './quantity';
+
+export { formatQuantityTotals };
 
 /**
  * A count, for display.
@@ -82,9 +87,53 @@ export function buildTotals(columns, rows) {
   const out = {};
   for (const col of columns || []) {
     if (!col?.total) continue;
-    out[col.key] = col.total === 'count' ? (rows || []).length : sumField(rows, col.key);
+    if (col.type === 'qty') out[col.key] = quantityTotals(rows, col.key);
+    else out[col.key] = col.total === 'count' ? (rows || []).length : sumField(rows, col.key);
   }
   return out;
+}
+
+// -- quantities: 25 dona and 125.5 kg are never 150.5 of anything (spec §16) --------------------
+
+/**
+ * Each unit's total over the rows, in tenths so no float drift creeps in. A row names its unit in
+ * `unit` (pieces when absent); a grouped row mixing units has no quantity of its own and carries
+ * `quantities_by_unit` instead.
+ */
+export function quantityTotals(rows, key = 'quantity') {
+  const tenths = {};
+  const add = (unit, value) => {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return;
+    const u = normalizeUnit(unit);
+    tenths[u] = (tenths[u] || 0) + Math.round(n * 10);
+  };
+  (rows || []).forEach((row) => {
+    const raw = row?.[key];
+    if (raw === null || raw === undefined) {
+      Object.entries(row?.quantities_by_unit || {}).forEach(([u, q]) => add(u, q));
+    } else {
+      add(row?.unit, raw);
+    }
+  });
+  return Object.fromEntries(Object.entries(tenths).map(([u, t]) => [u, t / 10]));
+}
+
+/** One row's quantity: bare for pieces, "2.5 kg" otherwise, each unit listed for a mixed group. */
+export function formatRowQuantity(row, key = 'quantity') {
+  const raw = row?.[key];
+  if (raw === null || raw === undefined) {
+    return row?.quantities_by_unit ? (formatByUnit(row.quantities_by_unit) || '—') : '—';
+  }
+  const unit = normalizeUnit(row?.unit);
+  return unit === UNIT_PIECE ? formatCount(raw) : formatQuantity(raw, unit);
+}
+
+/** A summary card's quantity: the server's per-unit totals when it sent them, else the count. */
+export function formatSummaryQuantity(summary, card) {
+  const byUnit = summary?.[card?.byUnit];
+  if (byUnit && Object.keys(byUnit).length) return formatQuantityTotals(byUnit);
+  return formatCount(summary?.[card?.key]);
 }
 
 /** Rows a report shows after its own client-side filtering. Reports filter on the server. */
@@ -112,6 +161,7 @@ const money = (field, currency) => ({ kind: 'money', field, currency });
  *
  *   text      as written
  *   int       a whole number
+ *   qty       a quantity in the row's own unit: "25", "2.5 kg"; a group mixing units lists each
  *   money     an amount in the currency named by `currency`
  *   pair      a USD figure and a som figure side by side, never added
  *   percent   one decimal and a %
@@ -128,7 +178,7 @@ export const REPORTS = [
     filters: ['warehouse', 'catalogue'],
     summary: [
       { key: 'sku_count', labelKey: 'stock.sku', type: 'int' },
-      { key: 'quantity', labelKey: 'stock.units', type: 'int' },
+      { key: 'quantity', labelKey: 'stock.units', type: 'qty', byUnit: 'quantities_by_unit' },
       { key: 'cost', labelKey: 'stock.cost', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs' },
       { key: 'main', labelKey: 'stock.main', type: 'pair', usd: 'main_cost_usd', uzs: 'main_cost_uzs' },
       {
@@ -141,7 +191,7 @@ export const REPORTS = [
       { key: 'size', labelKey: 'col.size', type: 'text' },
       { key: 'color', labelKey: 'col.color', type: 'text' },
       { key: 'warehouse', labelKey: 'col.warehouse', type: 'warehouse' },
-      { key: 'quantity', labelKey: 'col.quantity', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.quantity', type: 'qty', total: true },
       { key: 'unit_cost', labelKey: 'col.unitCost', type: 'pair', usd: 'unit_cost_usd', uzs: 'unit_cost_uzs' },
       { key: 'cost', labelKey: 'col.totalCost', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs',
         totalUsd: 'cost_usd', totalUzs: 'cost_uzs' },
@@ -157,7 +207,7 @@ export const REPORTS = [
     filters: ['minDays', 'catalogue'],
     summary: [
       { key: 'sku_count', labelKey: 'aging.skus', type: 'int' },
-      { key: 'quantity', labelKey: 'aging.units', type: 'int' },
+      { key: 'quantity', labelKey: 'aging.units', type: 'qty', byUnit: 'quantities_by_unit' },
       { key: 'cost', labelKey: 'aging.frozen', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs',
         emphasis: true },
       { key: 'avg_idle_days', labelKey: 'aging.avgDays', type: 'int' },
@@ -167,7 +217,7 @@ export const REPORTS = [
       { key: 'name', labelKey: 'col.product', type: 'text' },
       { key: 'size', labelKey: 'col.size', type: 'text' },
       { key: 'color', labelKey: 'col.color', type: 'text' },
-      { key: 'quantity', labelKey: 'col.quantity', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.quantity', type: 'qty', total: true },
       { key: 'unit_cost', labelKey: 'col.unitCost', type: 'pair', usd: 'unit_cost_usd', uzs: 'unit_cost_uzs' },
       { key: 'cost', labelKey: 'col.totalCost', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs',
         totalUsd: 'cost_usd', totalUzs: 'cost_uzs' },
@@ -192,7 +242,7 @@ export const REPORTS = [
     ],
     columns: [
       { key: 'name', labelKey: 'col.group', type: 'groupName' },
-      { key: 'quantity', labelKey: 'col.quantity', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.quantity', type: 'qty', total: true },
       { key: 'value', labelKey: 'col.value', type: 'pair', usd: 'value_usd', uzs: 'value_uzs',
         totalUsd: 'value_usd', totalUzs: 'value_uzs' },
       { key: 'value_combined', labelKey: 'col.combined', type: 'money', currency: 'USD', total: true },
@@ -231,7 +281,7 @@ export const REPORTS = [
     needsPeriod: true,
     summary: [
       { key: 'sales_count', labelKey: 'sales.count', type: 'int' },
-      { key: 'units', labelKey: 'sales.units', type: 'int' },
+      { key: 'units', labelKey: 'sales.units', type: 'qty', byUnit: 'units_by_unit' },
       { key: 'revenue', labelKey: 'sales.revenue', type: 'pair', usd: 'revenue_usd', uzs: 'revenue_uzs' },
       { key: 'discount', labelKey: 'sales.discount', type: 'pair', usd: 'discount_usd', uzs: 'discount_uzs' },
       { key: 'cost', labelKey: 'sales.cost', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs' },
@@ -247,7 +297,7 @@ export const REPORTS = [
       { key: 'name', labelKey: 'col.product', type: 'text' },
       { key: 'size', labelKey: 'col.size', type: 'text' },
       { key: 'color', labelKey: 'col.color', type: 'text' },
-      { key: 'quantity', labelKey: 'col.quantity', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.quantity', type: 'qty', total: true },
       { key: 'unit_price', labelKey: 'col.price', type: 'rowMoney' },
       { key: 'discount', labelKey: 'col.discount', type: 'pair', usd: 'discount_usd', uzs: 'discount_uzs',
         totalUsd: 'discount_usd', totalUzs: 'discount_uzs' },
@@ -275,13 +325,13 @@ export const REPORTS = [
     needsPeriod: true,
     summary: [
       { key: 'items', labelKey: 'products.items', type: 'int' },
-      { key: 'units', labelKey: 'sales.units', type: 'int' },
+      { key: 'units', labelKey: 'sales.units', type: 'qty', byUnit: 'units_by_unit' },
       { key: 'revenue', labelKey: 'sales.revenue', type: 'pair', usd: 'revenue_usd', uzs: 'revenue_uzs' },
       { key: 'profit', labelKey: 'sales.profit', type: 'pair', usd: 'profit_usd', uzs: 'profit_uzs', tone: 'profit' },
     ],
     columns: [
       { key: 'name', labelKey: 'col.group', type: 'text' },
-      { key: 'quantity', labelKey: 'col.soldQty', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.soldQty', type: 'qty', total: true },
       { key: 'revenue', labelKey: 'col.revenue', type: 'pair', usd: 'revenue_usd', uzs: 'revenue_uzs',
         totalUsd: 'revenue_usd', totalUzs: 'revenue_uzs' },
       { key: 'cost', labelKey: 'col.cost', type: 'pair', usd: 'cost_usd', uzs: 'cost_uzs',
@@ -350,7 +400,7 @@ export const REPORTS = [
     needsPeriod: true,
     summary: [
       { key: 'returns_count', labelKey: 'returns.count', type: 'int' },
-      { key: 'units', labelKey: 'sales.units', type: 'int' },
+      { key: 'units', labelKey: 'sales.units', type: 'qty', byUnit: 'units_by_unit' },
       { key: 'refund', labelKey: 'returns.refunded', type: 'pair', usd: 'refund_usd', uzs: 'refund_uzs' },
       { key: 'share_of_revenue', labelKey: 'returns.share', type: 'percent' },
     ],
@@ -359,7 +409,7 @@ export const REPORTS = [
       { key: 'name', labelKey: 'col.product', type: 'text' },
       { key: 'size', labelKey: 'col.size', type: 'text' },
       { key: 'color', labelKey: 'col.color', type: 'text' },
-      { key: 'quantity', labelKey: 'col.quantity', type: 'int', total: true },
+      { key: 'quantity', labelKey: 'col.quantity', type: 'qty', total: true },
       { key: 'refund', labelKey: 'col.refund', type: 'pair', usd: 'refund_usd', uzs: 'refund_uzs',
         totalUsd: 'refund_usd', totalUzs: 'refund_uzs' },
       { key: 'reason', labelKey: 'col.reason', type: 'reason' },
@@ -450,7 +500,7 @@ export function sortAccessors(columns) {
       // Sorted on the dollar leg with the som leg behind it: two-currency columns have no single
       // ordering, and picking one silently is better than a header that does nothing when clicked.
       acc[col.key] = (row) => Number(row?.[col.usd]) || Number(row?.[col.uzs]) || 0;
-    } else if (['int', 'money', 'percent', 'rowMoney'].includes(col.type)) {
+    } else if (['int', 'qty', 'money', 'percent', 'rowMoney'].includes(col.type)) {
       acc[col.key] = (row) => Number(row?.[col.key]) || 0;
     } else {
       acc[col.key] = (row) => String(row?.[col.key] ?? '').toLowerCase();

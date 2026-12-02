@@ -36,7 +36,7 @@ const num = (value) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const qtyOf = (line) => Math.max(parseInt(line?.ordered_quantity, 10) || 0, 0);
+const qtyOf = (line) => Math.max(Number(line?.ordered_quantity) || 0, 0);
 
 const roundCents = (value) => Math.round(value * 100) / 100;
 const roundSom = (value) => Math.round(value);

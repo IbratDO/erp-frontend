@@ -91,7 +91,7 @@ const HISTORY_ORDER_SORT_ACCESSORS = {
           .trim()
           .toLowerCase()
       : String(o.product ?? '').toLowerCase(),
-  ordered_quantity: (o) => parseInt(o.ordered_quantity, 10) || 0,
+  ordered_quantity: (o) => (Number(o.ordered_quantity) || 0),
   order_type: (o) => String(o.order_type ?? '').toLowerCase(),
   status: (o) => String(o.status ?? '').toLowerCase(),
   advance_payment_amount: (o) => parseFloat(o.advance_payment_amount) || 0,
@@ -105,7 +105,7 @@ const HISTORY_SALE_SORT_ACCESSORS = {
           .trim()
           .toLowerCase()
       : String(s.product ?? '').toLowerCase(),
-  quantity: (s) => parseInt(s.quantity, 10) || 0,
+  quantity: (s) => (Number(s.quantity) || 0),
   selling_price: (s) => parseFloat(s.selling_price) || 0,
   total_amount: (s) => parseFloat(s.total_amount) || 0,
   sale_type: (s) => String(s.sale_type ?? '').toLowerCase(),

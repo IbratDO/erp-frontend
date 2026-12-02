@@ -15,6 +15,17 @@
  * The one check deliberately **not** here is the above-shelf-price warning: it is a question, not a
  * refusal, and the two screens ask it differently. `linesPricedAboveCatalogue` stays where it is.
  */
+import { addQuantities, parseQuantity, QUANTITY_ERRORS } from '../utils/quantity';
+
+
+
+
+/** A refused quantity, as the check code the till words for the cashier. */
+const QTY_CODES = {
+  [QUANTITY_ERRORS.whole]: 'qty-whole',
+  [QUANTITY_ERRORS.onePlace]: 'qty-one-place',
+  [QUANTITY_ERRORS.zero]: 'qty-zero',
+};
 
 /**
  * How many units of a layer may actually be sold right now.
@@ -46,6 +57,8 @@ export function layerHeldSales(layer) {
  *
  *   'no-lines'      nothing with an item on it
  *   'no-price'      a line with an item but no price
+ *   'qty-whole' / 'qty-one-place' / 'qty-zero' / 'qty-invalid'
+ *                   a quantity not valid for its product's unit (2.5 pieces, 2.55 kg, 0, "abc")
  *   'layer-stock'   a chosen FIFO layer has fewer units than the basket asks of it
  *   'layer-held'    the units exist but an unfinished sale has already spoken for them
  *   'product-stock' the product has enough across layers, but not on the ones chosen
@@ -66,13 +79,22 @@ export function checkBatchLines(lines, { inventory = [], packages = [] } = {}) {
     }
   }
 
+  // Each quantity in its product's own unit, before any stock is compared: whole pieces, one decimal
+  // place for kg, g and m. Refused, never rounded -- the server would refuse the same line.
+  for (const line of withProduct) {
+    const { error } = parseQuantity(line.quantity, line.unit || 'piece');
+    if (error) {
+      return { code: QTY_CODES[error] || 'qty-invalid', params: { pid: Number(line.product) } };
+    }
+  }
+
   // Per layer first. A basket can ask for more of one FIFO batch than it holds while the product
   // as a whole has plenty, and the server checks the batch — so checking only the product would
   // pass here and fail there, after the walk.
   const needByLayer = new Map();
   for (const line of withProduct) {
     const id = parseInt(line.inventory_batch_id ?? line.layer, 10);
-    needByLayer.set(id, (needByLayer.get(id) || 0) + (parseInt(line.quantity, 10) || 0));
+    needByLayer.set(id, addQuantities(needByLayer.get(id) || 0, Number(line.quantity) || 0));
   }
   for (const [batchId, need] of needByLayer) {
     const layer = (inventory || []).find((x) => Number(x.batch_id) === batchId);
@@ -102,15 +124,15 @@ export function checkBatchLines(lines, { inventory = [], packages = [] } = {}) {
   const needByProduct = new Map();
   for (const line of withProduct) {
     const pid = parseInt(line.product, 10);
-    needByProduct.set(pid, (needByProduct.get(pid) || 0) + (parseInt(line.quantity, 10) || 0));
+    needByProduct.set(pid, addQuantities(needByProduct.get(pid) || 0, Number(line.quantity) || 0));
   }
   for (const [pid, need] of needByProduct) {
     const rows = (inventory || []).filter((x) => Number(x.product) === pid);
-    const onShelf = rows.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+    const onShelf = rows.reduce((sum, it) => addQuantities(sum, Number(it.quantity) || 0), 0);
     if (onShelf < need) {
       return { code: 'product-stock', params: { pid, need, available: onShelf } };
     }
-    const available = rows.reduce((sum, it) => sum + layerAvailableQty(it), 0);
+    const available = rows.reduce((sum, it) => addQuantities(sum, layerAvailableQty(it)), 0);
     if (available < need) {
       const sales = [...new Set(rows.flatMap((it) => layerHeldSales(it)))].sort((a, b) => a - b);
       return {

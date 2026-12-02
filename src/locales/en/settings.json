@@ -74,11 +74,50 @@
     "serviceId": "",
     "title": "Payme"
   },
+  "humo": {
+    "cashboxCode": "",
+    "cashboxHint": "",
+    "cashboxId": "",
+    "cashboxIdHint": "",
+    "check": "Check",
+    "checkChecksSaved": "The check looks at what was saved.",
+    "checkNeedsSave": "Save first, then check.",
+    "checkNoCharge": "This check does not contact the terminal and creates no payment.",
+    "checkNotReady": "Humo is not ready yet:",
+    "checkOk": "The Humo settings are complete and readable.",
+    "checking": "Checking…",
+    "clearSecret": "Clear the key",
+    "clearing": "Clearing…",
+    "confirmClear": "The Humo key will be removed and Humo switched off. Continue?",
+    "enabledHint": "While off, the Humo button at the till takes no payment.",
+    "enabledLabel": "Humo switched on",
+    "intro": "Card payments on the Rahmat terminal, through Rahmat's server. The customer taps a card on the terminal. The server address is set by the developer in the server's .env, not here.",
+    "merchantUserId": "",
+    "secretKeepHint": "Leave empty to keep the stored key unchanged.",
+    "secretKey": "Integrator key (X-Api-Key)",
+    "secretMissing": "Not set",
+    "secretNewHint": "Enter the integrator key Rahmat issued.",
+    "secretStored": "Stored",
+    "serviceId": "",
+    "title": "Humo — payment terminal (Rahmat)",
+    "terminalSerial": "Terminal serial number",
+    "terminalSerialHint": "Shown on the terminal under Settings → Integration, e.g. P3B825AGJ2217."
+  },
   "groups": {
     "shop": "Shop",
     "payments": "Payment providers",
     "danger": "Danger zone"
   },
   "timeZoneTitle": "Time zone",
-  "timeZoneIntro": "The whole app works in this zone — every date and time on screen, which day a row is reported under, and the date forms prefill. Independent of which country you open the app from."
+  "timeZoneIntro": "The whole app works in this zone — every date and time on screen, which day a row is reported under, and the date forms prefill. Independent of which country you open the app from.",
+  "unitsTitle": "Products and measurement units",
+  "unitsIntro": "Which units a new product may be given. Pieces are whole numbers; kg, g and m allow one decimal place.",
+  "units": {
+    "piece": "Piece (dona)",
+    "kg": "Kilogram (kg)",
+    "g": "Gram (g)",
+    "m": "Meter (m)",
+    "pieceAlwaysOn": "Always on.",
+    "disableHint": "Switching a unit off only stops new products from using it. Products already in that unit keep their stock and can still be bought, sold, returned and counted."
+  }
 }

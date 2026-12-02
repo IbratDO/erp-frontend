@@ -219,5 +219,21 @@
     "purchasing_agent": "Purchasing agent — sees every order and marks orders as Ordered.",
     "order_viewer": "Order viewer — reads the Orders page only, writes nothing.",
     "operations_viewer": "Operations viewer — reads Stock, Sales and Orders, writes nothing."
+  },
+  "units": {
+    "piece": "Piece (dona)",
+    "kg": "Kilogram (kg)",
+    "g": "Gram (g)",
+    "m": "Meter (m)",
+    "label": "Unit"
+  },
+  "quantity": {
+    "errWhole": "Quantity must be a whole number.",
+    "errOnePlace": "Quantity may have at most one decimal place.",
+    "errNotANumber": "Quantity must be a number.",
+    "errNegative": "Quantity cannot be negative.",
+    "errZero": "Quantity must be greater than zero.",
+    "errTooLarge": "Quantity is too large. Check the decimal point.",
+    "errNotEnough": "The quantity entered is more than is in stock."
   }
 }

@@ -13,6 +13,15 @@ import SaleCompletePayForm from '../components/SaleCompletePayForm';
 import { buildReceiptHtml } from '../components/receiptPrint';
 import printHtmlDocument from '../utils/printHtml';
 import { useSettings } from '../contexts/SettingsContext';
+import {
+  addQuantities,
+  allowsDecimal,
+  formatQuantity,
+  formatQuantityTotals,
+  lineTotal,
+  quantityStep,
+  unitShort,
+} from '../utils/quantity';
 import { resolveShopName, readCachedShopSettings } from '../utils/shopIdentity';
 import useAppTranslation from '../hooks/useAppTranslation';
 import useBarcodeScanner from '../hooks/useBarcodeScanner';
@@ -203,7 +212,7 @@ export default function Pos() {
   // *after* its discount, so `discount` beside it is what they were let off, not something still
   // to come away. Subtracting it here took it off twice — the same double-discount the payload
   // builder had, in the other direction.
-  const totals = useMemo(() => batchLineTotals(lines), [lines]);
+  const totals = useMemo(() => batchLineTotals(lines, saleCurrency), [lines, saleCurrency]);
 
   /**
    * Everything on the shelf, in the one shape the picker and the scan reducer both read.
@@ -291,13 +300,18 @@ export default function Pos() {
   const bumpQty = (line, by) => {
     const item = pickerItems.find((i) => i.value === String(line.layer));
     const cap = item ? layerAvailableQty(item.layer) : Infinity;
-    const next = Math.max(1, Math.min(cap, (parseInt(line.quantity, 10) || 0) + by));
+    // One piece at a time, or a tenth of a kg, g or m -- the precision the unit allows.
+    const step = Number(quantityStep(line.unit));
+    const next = Math.max(step, Math.min(cap, addQuantities(Number(line.quantity) || 0, by * step)));
     // One box per unit: a line for three pairs needs three boxes, and leaving the packaging at
     // its old count is how a basket passes the stock check and short-changes the store room.
+    // **Pieces only.** A kg/g/m line is one bag however much is in it (the owner's decision of
+    // 2026-12-01), so weighing out more sugar must not ask for more boxes.
     const pkg = line.packageLines?.[0];
+    const isPiece = !allowsDecimal(line.unit);
     setLine(line.key, {
       quantity: String(next),
-      ...(pkg ? { packageLines: [{ ...pkg, quantity: next }] } : {}),
+      ...(pkg && isPiece ? { packageLines: [{ ...pkg, quantity: next }] } : {}),
     });
   };
 
@@ -559,7 +573,10 @@ export default function Pos() {
                         p.category,
                       ].filter(Boolean)
                     : [];
-                  const qty = parseInt(line.quantity, 10) || 0;
+                  // `Number`, never `parseInt`: 2.5 kg is 2.5, and `parseInt` would sell it
+                  // as 2 on screen while the server charged for 2.5.
+                  const qty = Number(line.quantity) || 0;
+                  const weighed = allowsDecimal(line.unit);
                   const unit = Number(line.selling_price) || 0;
                   const off = Number(line.discount_price) || 0;
                   const item = pickerItems.find((i) => i.value === String(line.layer));
@@ -591,7 +608,24 @@ export default function Pos() {
                         >
                           −
                         </button>
-                        <strong>{qty}</strong>
+                        {/* A kg, g or m line is typed, not just stepped: 2.5 kg is not reachable
+                            by pressing "+" from 1 in any reasonable number of presses. */}
+                        {weighed ? (
+                          <input
+                            className="pos__line-qty-input"
+                            type="number"
+                            inputMode="decimal"
+                            min={quantityStep(line.unit)}
+                            step={quantityStep(line.unit)}
+                            value={line.quantity}
+                            onChange={(e) => setLine(line.key, { quantity: e.target.value })}
+                            aria-label={`${tr('pos.colQty')} (${unitShort(line.unit)})`}
+                            style={{ width: '5.5em', textAlign: 'center' }}
+                          />
+                        ) : (
+                          <strong>{formatQuantity(qty)}</strong>
+                        )}
+                        {weighed ? <small>{unitShort(line.unit)}</small> : null}
                         <button
                           type="button"
                           onClick={() => bumpQty(line, +1)}
@@ -654,12 +688,12 @@ export default function Pos() {
                       </select>
 
                       <div className="pos__line-total">
-                        <strong>{money(unit * qty)}</strong>
+                        <strong>{money(lineTotal(qty, unit, saleCurrency))}</strong>
                         {/* What was let off, stated once per line. The discount box shows the
                             per-unit figure; on three pairs the two are not the same number. */}
                         {off > 0 && (
                           <span className="pos__line-off">
-                            {tr('pos.lineSaved', { amount: money(off * qty) })}
+                            {tr('pos.lineSaved', { amount: money(lineTotal(qty, off, saleCurrency)) })}
                           </span>
                         )}
                       </div>
@@ -714,7 +748,8 @@ export default function Pos() {
 
           <div className="pos__totals">
             <div><span>{tr('pos.items')}</span><strong>{filled.length}</strong></div>
-            <div><span>{tr('pos.units')}</span><strong>{totals.quantity}</strong></div>
+            {/* Pieces alone stay the bare count; once something is weighed each unit shows apart. */}
+            <div><span>{tr('pos.units')}</span><strong>{formatQuantityTotals(totals.quantitiesByUnit)}</strong></div>
             {totals.discount > 0 && (
               <>
                 <div>

@@ -413,7 +413,8 @@
     "step3SuccessGroup": "{{count}} ta mahsulot uchun yetkazish narxi to‘landi.",
     "returnPendingTitle": "Qaytarilishi kutilayotgan mahsulotlar",
     "returnPendingIntro": "Bu mahsulotlar mijoz tomonidan bekor qilingan va hozircha kuryerda. Tovar do‘konga qaytgach tasdiqlang — ombor qoldig‘i faqat shundan keyin tiklanadi.",
-    "returnPendingItem": "Sotuv #{{id}} — {{product}} ({{count}} dona)",
+    "returnPendingItem": "Sotuv #{{id}} — {{product}} ({{qty}})",
+    "qtyPieces": "{{count}} dona",
     "confirmReturnButton": "Qaytarilganini tasdiqlash",
     "confirmReturnPrompt": "«{{product}}» do‘konga qaytganini tasdiqlaysizmi? Ombor qoldig‘i tiklanadi.",
     "confirmReturnSuccess": "Qaytarish tasdiqlandi — ombor qoldig‘i tiklandi.",
@@ -538,7 +539,11 @@
       "product-stock": "Omborda yetarli emas: kerak {{need}}, mavjud {{available}}.",
       "product-held": "Bu mahsulot hali yakunlanmagan sotuvda band: {{sales}}. Bo‘sh: {{available}}, kerak: {{need}}. Avval o‘sha sotuvni yakunlang yoki bekor qiling.",
       "package-missing": "«{{type}}» qadoq omborda yo'q.",
-      "package-stock": "«{{type}}» qadoq yetarli emas: kerak {{need}}, mavjud {{have}}."
+      "package-stock": "«{{type}}» qadoq yetarli emas: kerak {{need}}, mavjud {{have}}.",
+      "qty-whole": "#{{pid}} mahsulot dona bilan sotiladi: miqdor butun son bo'lishi kerak.",
+      "qty-one-place": "#{{pid}} mahsulot: miqdor verguldan keyin ko'pi bilan bir xonali bo'lishi kerak.",
+      "qty-zero": "#{{pid}} mahsulot: miqdor noldan katta bo'lishi kerak.",
+      "qty-invalid": "#{{pid}} mahsulot: miqdor son emas."
     }
   },
   "gateway": {
@@ -601,7 +606,24 @@
     "unresolvedBody": "{{provider}} javob bermadi. Pul olingan bo'lishi mumkin, shuning uchun qayta urinmaymiz — avval {{provider}}'dan so'raymiz.",
     "unresolvedTitle": "Natija aniq emas",
     "uzcard": "UZCARD",
-    "waitingForScan": "QR kodni skanerlang"
+    "waitingForScan": "QR kodni skanerlang",
+    "takenCard": "{{card}} kartadan {{amount}} so'm olindi. RRN {{rrn}}.",
+    "introTerminal": "Summani kiriting va terminalga yuboring. Mijoz {{provider}} kartasini terminalga tekkizadi yoki qo'yadi va PIN-kodni terminalda teradi.",
+    "sendToTerminal": "Terminalga yuborish",
+    "sendingToTerminal": "Yuborilmoqda…",
+    "waitingForCard": "Mijoz kartani terminalga qo'ysin…",
+    "cancelTerminal": "Bekor qilish",
+    "cancelTerminalHint": "Bekor qilinmoqda… Agar mijoz allaqachon to'lagan bo'lsa, to'lov baribir o'tadi va shu yerda ko'rinadi.",
+    "paidCard": "To'landi",
+    "terminalTimedOutTitle": "Terminal javob bermayapti",
+    "terminalTimedOutBody": "Terminal bir necha daqiqadan beri javob bermayapti. To'lovni qayta olmang: terminal ekrani va chekini tekshiring. To'lov tekshiruv ro'yxatida.",
+    "unresolvedTerminalBody": "Terminal aniq javob bermadi, kartadan pul yechilgan bo'lishi mumkin. To'lovni qayta olmang — terminal chekini tekshiring. U tekshiruv ro'yxatida.",
+    "errCancel": "Bekor qilish so'rovi yuborilmadi. Terminalning o'zida bekor qiling.",
+    "failTerminalExpired": "Terminal to'lovni qabul qilmadi. U yoqilgan, internetga ulangan va integratsiya rejimida ekanini tekshiring. Pul olinmadi.",
+    "failTerminalCancelled": "To'lov terminal boshlashidan oldin bekor qilindi. Pul olinmadi.",
+    "failTerminalNotCollected": "Terminal to'lovni hali qabul qilmadi. U yoqilgan va integratsiya rejimida ekanini tekshiring.",
+    "failTerminalRejected": "Terminal serveri so'rovni rad etdi. Pul olinmadi. Humo sozlamalarini tekshiring.",
+    "failTerminalUnclear": "Terminal aniq javob bermadi. Kartadan pul yechilgan bo'lishi mumkin."
   },
   "gatewayPage": {
     "askAboutId": "{{provider}}'dan so'rash",

@@ -139,7 +139,6 @@
     "all": "Hammasi"
   },
   "months": {
-    "all": "Barcha oylar",
     "1": "Yanvar",
     "2": "Fevral",
     "3": "Mart",
@@ -152,6 +151,7 @@
     "10": "Oktyabr",
     "11": "Noyabr",
     "12": "Dekabr",
+    "all": "Barcha oylar",
     "short": {
       "1": "Yan",
       "2": "Fev",
@@ -219,5 +219,21 @@
     "purchasing_agent": "Xarid agenti — barcha buyurtmalarni ko‘radi va “Buyurtma berildi” deb belgilaydi.",
     "order_viewer": "Buyurtma ko‘ruvchi — faqat Buyurtmalar sahifasini ko‘radi, hech narsa yozmaydi.",
     "operations_viewer": "Kuzatuvchi — Ombor, Sotuvlar va Buyurtmalar sahifalarini ko‘radi, hech narsa yozmaydi."
+  },
+  "units": {
+    "piece": "Dona",
+    "kg": "Kilogramm (kg)",
+    "g": "Gramm (g)",
+    "m": "Metr (m)",
+    "label": "O'lchov birligi"
+  },
+  "quantity": {
+    "errWhole": "Miqdor faqat butun son bo'lishi kerak.",
+    "errOnePlace": "Miqdor verguldan keyin ko'pi bilan bir xonali bo'lishi kerak.",
+    "errNotANumber": "Miqdor son bo'lishi kerak.",
+    "errNegative": "Miqdor manfiy bo'lishi mumkin emas.",
+    "errZero": "Miqdor noldan katta bo'lishi kerak.",
+    "errTooLarge": "Miqdor juda katta. Vergul yoki nuqta o'rnini tekshiring.",
+    "errNotEnough": "Kiritilgan miqdor ombordagi mavjud miqdordan ortiq."
   }
 }

@@ -41,10 +41,11 @@ export function computeReturnRefundDueLegs(returnItem) {
   }
 
   const sale = returnItem?.sale_detail;
-  const qty = parseInt(returnItem?.quantity, 10) || 0;
+  // `Number`, not `parseInt`: a 0.3 kg return of a 2.5 kg sale is due 0.12 of what was paid.
+  const qty = Number(returnItem?.quantity) || 0;
   const legs = sale?.paid_legs;
   if (legs && qty > 0) {
-    const soldQty = parseInt(sale?.quantity, 10) || 0;
+    const soldQty = Number(sale?.quantity) || 0;
     const factor = soldQty > 0 && qty < soldQty ? qty / soldQty : 1;
     const paidUzs = (Number(legs.uzs) || 0) * factor;
     const paidUsd = (Number(legs.usd) || 0) * factor;
@@ -63,7 +64,7 @@ export function computeReturnRefundDueLegs(returnItem) {
  * phrase the refund as one figure. Cross-currency dues report in dollars.
  */
 export function computeReturnRefundDue(returnItem) {
-  const qty = parseInt(returnItem?.quantity, 10) || 0;
+  const qty = Number(returnItem?.quantity) || 0;
   const { uzs, usd } = computeReturnRefundDueLegs(returnItem);
   if (uzs <= 0 && usd <= 0) {
     const sale = returnItem?.sale_detail;

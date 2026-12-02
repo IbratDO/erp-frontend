@@ -14,7 +14,11 @@ import {
   findReport,
   formatCount,
   formatPercent,
+  formatQuantityTotals,
+  formatRowQuantity,
+  formatSummaryQuantity,
   profitTone,
+  quantityTotals,
   reportsForTab,
   sortAccessors,
   sumField,
@@ -249,5 +253,54 @@ describe('which cards carry a tone', () => {
         expect(card.tone && card.emphasis).toBeFalsy();
       }
     }
+  });
+});
+
+describe('quantities in reports never add across units', () => {
+  const rows = [
+    { quantity: 3, unit: 'piece' },
+    { quantity: 2.5, unit: 'kg' },
+    { quantity: 1.2, unit: 'kg' },
+    { quantity: null, unit: null, quantities_by_unit: { piece: 2, kg: 0.3 } },
+    { quantity: 4 },
+  ];
+
+  it('totals each unit apart, reading a mixed group by its parts', () => {
+    expect(quantityTotals(rows)).toEqual({ piece: 9, kg: 4 });
+  });
+
+  it('prints pieces alone as the bare count every report always showed', () => {
+    expect(formatQuantityTotals({ piece: 25 })).toBe('25');
+    expect(formatQuantityTotals({})).toBe('0');
+  });
+
+  it('lists each unit once anything else is there', () => {
+    expect(formatQuantityTotals({ piece: 25, kg: 125.5 })).toBe('25 dona · 125.5 kg');
+  });
+
+  it('prints a row in its own unit, and a mixed group by its parts', () => {
+    expect(formatRowQuantity(rows[0])).toBe('3');
+    expect(formatRowQuantity(rows[1])).toBe('2.5 kg');
+    expect(formatRowQuantity(rows[3])).toBe('2 dona · 0.3 kg');
+    expect(formatRowQuantity(rows[4])).toBe('4');
+  });
+
+  it('the Jami row of a quantity column is per unit', () => {
+    const cols = [{ key: 'quantity', type: 'qty', total: true }];
+    expect(buildTotals(cols, rows)).toEqual({ quantity: { piece: 9, kg: 4 } });
+  });
+
+  it('a summary card uses the server per-unit totals when they came', () => {
+    const card = { key: 'units', byUnit: 'units_by_unit' };
+    expect(formatSummaryQuantity({ units: 3, units_by_unit: { piece: 3, kg: 3.7 } }, card))
+      .toBe('3 dona · 3.7 kg');
+    expect(formatSummaryQuantity({ units: 3, units_by_unit: { piece: 3 } }, card)).toBe('3');
+    expect(formatSummaryQuantity({ units: 3 }, card)).toBe('3');
+  });
+
+  it('every quantity column in the catalogue is per unit', () => {
+    REPORTS.forEach((r) => r.columns
+      .filter((c) => c.key === 'quantity')
+      .forEach((c) => expect([r.key, c.type]).toEqual([r.key, 'qty'])));
   });
 });

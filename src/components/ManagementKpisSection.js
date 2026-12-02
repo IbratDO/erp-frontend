@@ -402,9 +402,14 @@ export function MarketingPerItemChart({ data, marketingGranularity, setMarketing
   // Phone sizing. Above 600px `narrow` is false and every figure below is the desktop
   // one, so this tab renders exactly as it did.
   const narrow = useNarrowCharts();
+  // The server switches this chart's basis once anything is sold by kg, g or m (spec §15.8):
+  // marketing per completed sale and its share of revenue, never money divided by a sum of
+  // unlike quantities. A pieces-only shop keeps "per sold item" exactly as before.
+  const points = data?.marketing_per_sold_item?.points || [];
+  const perSale = points.some((pt) => pt.basis === 'per_sale');
   return (
     <MgmtChart
-      title={t('mgmt.marketingPerItem')}
+      title={perSale ? t('mgmt.marketingPerSale') : t('mgmt.marketingPerItem')}
       controls={
         <ToggleGroup
           value={marketingGranularity}
@@ -417,7 +422,7 @@ export function MarketingPerItemChart({ data, marketingGranularity, setMarketing
       }
     >
       <ResponsiveContainer width="100%" height={chartHeight(narrow, 240)}>
-        <BarChart data={data?.marketing_per_sold_item?.points || []}>
+        <BarChart data={points}>
           <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
           <XAxis dataKey="period" tick={axisTick(narrow, 11)} />
           <YAxis width={axisWidth(narrow)} tick={axisTick(narrow, 12)} />
@@ -434,18 +439,40 @@ export function MarketingPerItemChart({ data, marketingGranularity, setMarketing
                   <div>
                     {t('mgmt.marketing')} {fmtUsd(p?.marketing_expenses_usd)}
                   </div>
-                  <div>
-                    {t('mgmt.soldUnits')} {round1(p?.sold_units)}
-                  </div>
-                  <div>
-                    {t('mgmt.perItem')}{' '}
-                    {p?.value_na ? 'N/A' : fmtUsd(p?.value)}
-                  </div>
+                  {perSale ? (
+                    <>
+                      <div>
+                        {t('mgmt.salesCount')} {p?.sales_count ?? 0}
+                      </div>
+                      <div>
+                        {t('mgmt.perSale')}{' '}
+                        {p?.value_na ? 'N/A' : fmtUsd(p?.value)}
+                      </div>
+                      <div>
+                        {t('mgmt.marketingRatio')}{' '}
+                        {p?.marketing_ratio_pct == null ? 'N/A' : `${round1(p.marketing_ratio_pct)}%`}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        {t('mgmt.soldUnits')} {round1(p?.sold_units)}
+                      </div>
+                      <div>
+                        {t('mgmt.perItem')}{' '}
+                        {p?.value_na ? 'N/A' : fmtUsd(p?.value)}
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             }}
           />
-          <Bar dataKey="value" name={t('mgmt.usdPerUnit')} fill="#10b981" />
+          <Bar
+            dataKey="value"
+            name={perSale ? t('mgmt.usdPerSale') : t('mgmt.usdPerUnit')}
+            fill="#10b981"
+          />
         </BarChart>
       </ResponsiveContainer>
     </MgmtChart>

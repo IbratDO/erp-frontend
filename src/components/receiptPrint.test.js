@@ -125,6 +125,20 @@ describe('what the customer can check', () => {
     expect(html).toContain('3 × 40.00 y.e');
   });
 
+  it('a weighed line says its unit, and a piece line stays bare', () => {
+    const base = receipt().items[0];
+    const html = buildReceiptHtml(receipt({
+      items: [
+        { ...base, quantity: 2.5, unit: 'kg', unit_price: '4.00', total: '10.00' },
+        { ...base, quantity: 2, unit: 'piece', unit_price: '5.00', total: '10.00' },
+      ],
+      subtotal: '20.00', total: '20.00',
+    }), labels);
+    expect(html).toContain('2.5 kg × 4.00 y.e');
+    expect(html).toContain('2 × 5.00 y.e');
+    expect(html).not.toContain('2 dona');
+  });
+
   it('carries the purchase date', () => {
     expect(buildReceiptHtml(receipt(), labels)).toContain('05.09.2026');
   });

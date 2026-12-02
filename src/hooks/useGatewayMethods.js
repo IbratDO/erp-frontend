@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import i18n from '../i18n';
 import api from '../utils/api';
 import gatewayApi from '../utils/gatewayPayApi';
 import {
@@ -8,7 +9,29 @@ import {
   parseGrouped,
   toAmount as methodAmount,
 } from '../utils/paymentMethods';
-import { completionBlock, failureText, isPending, totalUsable } from '../utils/gatewayPayHelpers';
+import {
+  cardLine,
+  completionBlock,
+  failureText,
+  inLanguage,
+  isOnTerminal,
+  isPending,
+  isTerminalProvider,
+  totalUsable,
+  usableByProvider,
+} from '../utils/gatewayPayHelpers';
+
+/** How often the till asks about a terminal payment. The guide asks for one to two seconds. */
+export const TERMINAL_POLL_MS = 2000;
+
+/**
+ * How long the till keeps asking before handing the payment to the needs-check list.
+ *
+ * Longer than the terminal's own three-minute limit and the server's grace on top of it, so a
+ * payment that succeeds in its last second is still seen here. Stopping sooner is how a customer
+ * who has paid is told they have not.
+ */
+export const TERMINAL_POLL_LIMIT_MS = 7 * 60 * 1000;
 
 /**
  * Splitting a sale's soum across Naqd, Click, Payme, Humo and Uzcard — the state behind the row.
@@ -66,7 +89,28 @@ export default function useGatewayMethods({
   // Counted separately from the soum, because that is how notes are counted in a drawer.
   const [usdCashConfirmed, setUsdCashConfirmed] = useState(false);
 
+  // A terminal payment is settled by asking, every two seconds, until it is not in flight.
+  const [polling, setPolling] = useState(false);
+  // Asked for seven minutes with no answer: the payment is on the needs-check list now.
+  const [pollTimedOut, setPollTimedOut] = useState(false);
+  const pollTimer = useRef(null);
+  const mounted = useRef(true);
+
   const saleId = sale?.id ?? null;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+    };
+  }, []);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+    pollTimer.current = null;
+    setPolling(false);
+  }, []);
 
   const reload = useCallback(async () => {
     // Guarded rather than conditioned on by the caller: these hooks run above the component's own
@@ -99,20 +143,91 @@ export default function useGatewayMethods({
 
   const openScan = useCallback((method) => {
     setError('');
-    setLastPayment(null);
+    setPollTimedOut(false);
+    // Reopening the terminal window while one of its payments is still in flight shows that
+    // payment, not a fresh amount box: offering a second charge beside one that may yet succeed is
+    // how a customer pays twice.
+    const inFlight = isTerminalProvider(method)
+      ? gatewayPayments.find((p) => p.provider === method && isOnTerminal(p))
+      : null;
+    setLastPayment(inFlight || null);
     setScanProvider(method);
     setScanOpen(true);
-  }, []);
+  }, [gatewayPayments]);
 
   /** Everything the form has to reset when it closes, so the next sale starts clean. */
   const reset = useCallback(() => {
+    stopPolling();
+    setPollTimedOut(false);
     setMethodAmounts({});
     setCashConfirmed(false);
     setUsdCashConfirmed(false);
     setLastPayment(null);
     setError('');
     setScanOpen(false);
-  }, []);
+  }, [stopPolling]);
+
+  /** The one place a settled payment is announced, whether it settled at once or by polling. */
+  const announce = useCallback((data) => {
+    if (!data?.consumable) return;
+    // Paid. The window closes and the cashier carries on with any cash -- but **only now that
+    // the payment window behind it states the amount in green**. Closing on its own was the
+    // whole of the feedback during the first live payment, and it read as nothing happening.
+    setScanOpen(false);
+    const card = cardLine(data);
+    showNotification?.(
+      t(card ? 'gateway.takenCard' : 'gateway.taken', {
+        amount: Number(data.amount_uzs).toLocaleString(
+          undefined, { maximumFractionDigits: 0 },
+        ),
+        card,
+        rrn: data.rrn || '',
+      }),
+      'success',
+    );
+  }, [showNotification, t]);
+
+  /**
+   * Ask about a terminal payment until it is no longer in flight.
+   *
+   * **A failed question is not a failed payment.** A network blip keeps the loop going; only the
+   * deadline stops it, and then the payment is left pending -- on the needs-check list -- rather
+   * than declared anything.
+   */
+  const pollTerminal = useCallback((ref, deadline) => {
+    const step = async () => {
+      if (!mounted.current) return;
+      let data = null;
+      try {
+        ({ data } = await gatewayApi.refresh(api, ref));
+      } catch {
+        data = null;
+      }
+      if (!mounted.current) return;
+      if (data) setLastPayment(data);
+      // Stops once the terminal has answered, clearly or not. An unclear answer is left to the
+      // reconciler and the needs-check list; asking it every two seconds would not change it.
+      if (data && !isOnTerminal(data)) {
+        pollTimer.current = null;
+        setPolling(false);
+        await reload();
+        announce(data);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        pollTimer.current = null;
+        setPolling(false);
+        setPollTimedOut(true);
+        await reload();
+        return;
+      }
+      pollTimer.current = setTimeout(step, TERMINAL_POLL_MS);
+    };
+    if (pollTimer.current) clearTimeout(pollTimer.current);
+    setPolling(true);
+    setPollTimedOut(false);
+    pollTimer.current = setTimeout(step, TERMINAL_POLL_MS);
+  }, [reload, announce]);
 
   const handleCharge = useCallback(async ({ otpData, amountUzs, idempotencyKey }) => {
     setError('');
@@ -123,19 +238,11 @@ export default function useGatewayMethods({
       });
       setLastPayment(data);
       await reload();
-      if (data?.consumable) {
-        // Paid. The window closes and the cashier carries on with any cash — but **only now that
-        // the payment window behind it states the amount in green**. Closing on its own was the
-        // whole of the feedback during the first live payment, and it read as nothing happening.
-        setScanOpen(false);
-        showNotification?.(
-          t('gateway.taken', {
-            amount: Number(data.amount_uzs).toLocaleString(
-              undefined, { maximumFractionDigits: 0 },
-            ),
-          }),
-          'success',
-        );
+      if (isTerminalProvider(scanProvider) && isOnTerminal(data)) {
+        // In flight on the terminal. Settled by asking, never by waiting inside this request.
+        pollTerminal(data.merchant_trans_id, Date.now() + TERMINAL_POLL_LIMIT_MS);
+      } else {
+        announce(data);
       }
     } catch (err) {
       setError(
@@ -148,7 +255,33 @@ export default function useGatewayMethods({
     } finally {
       setBusy(false);
     }
-  }, [scanProvider, saleId, saleGroupId, reload, showNotification, t]);
+  }, [scanProvider, saleId, saleGroupId, reload, announce, pollTerminal, t]);
+
+  /** Resume asking about a terminal payment that was already in flight when the window opened. */
+  useEffect(() => {
+    if (!scanOpen || !isTerminalProvider(scanProvider)) return;
+    if (polling || pollTimer.current) return;
+    if (lastPayment && isOnTerminal(lastPayment) && lastPayment.provider === scanProvider) {
+      pollTerminal(lastPayment.merchant_trans_id, Date.now() + TERMINAL_POLL_LIMIT_MS);
+    }
+  }, [scanOpen, scanProvider, lastPayment, polling, pollTerminal]);
+
+  /**
+   * Ask the terminal to stop. **Changes nothing here**: polling continues, and the next answer says
+   * whether the payment was stopped or the customer had already paid.
+   */
+  const handleCancel = useCallback(async (ref) => {
+    setError('');
+    try {
+      await gatewayApi.cancel(api, ref);
+    } catch (err) {
+      setError(
+        err.response?.data?.error
+        || (Array.isArray(err.response?.data) ? err.response.data[0] : '')
+        || t('gateway.errCancel'),
+      );
+    }
+  }, [t]);
 
   const providerName = t(`gateway.method_${scanProvider}`);
 
@@ -167,9 +300,11 @@ export default function useGatewayMethods({
   }, [reload, providerName, t]);
 
   const clickTakenUzs = totalUsable(gatewayPayments);
+  // Per provider: each box is settled by its own provider's money, never by another's.
+  const takenByMethod = usableByProvider(gatewayPayments);
   const cashDue = cashShare(uzsForSplit, methodAmounts);
   const methodState = methodsSettled({
-    uzsPosted: uzsForSplit, amounts: methodAmounts, cashConfirmed, clickTakenUzs,
+    uzsPosted: uzsForSplit, amounts: methodAmounts, cashConfirmed, takenByMethod,
     usdPosted, usdCashConfirmed,
   });
 
@@ -195,7 +330,13 @@ export default function useGatewayMethods({
 
   // Named for the provider being charged, so a Payme window does not say Click. The scan
   // instructions and the waiting state are identical for both, because the gesture is.
+  const terminal = isTerminalProvider(scanProvider);
   const modalProps = {
+    kind: terminal ? 'terminal' : 'scan',
+    provider: scanProvider,
+    polling,
+    pollTimedOut,
+    onCancel: handleCancel,
     open: scanOpen,
     onClose: () => setScanOpen(false),
     // The amount typed into this provider's box, when there is one: the cashier has already
@@ -210,7 +351,9 @@ export default function useGatewayMethods({
     onCheck: handleCheck,
     labels: {
       title: t('gateway.titleFor', { provider: providerName }),
-      intro: t('gateway.introFor', { provider: providerName }),
+      intro: terminal
+        ? t('gateway.introTerminal', { provider: providerName })
+        : t('gateway.introFor', { provider: providerName }),
       close: t('actions.close', { ns: 'common' }),
       amount: t('gateway.amount'),
       amountHint: t('gateway.amountHint'),
@@ -226,13 +369,15 @@ export default function useGatewayMethods({
       alreadyTaken: t('gateway.alreadyTaken'),
       soum: t('currency.uzs', { ns: 'common' }),
       unresolvedTitle: t('gateway.unresolvedTitle'),
-      unresolvedBody: t('gateway.unresolvedBody', { provider: providerName }),
+      unresolvedBody: terminal
+        ? t('gateway.unresolvedTerminalBody')
+        : t('gateway.unresolvedBody', { provider: providerName }),
       declinedTitle: t('gateway.declinedTitle'),
       declinedBody: t('gateway.declinedBody', { provider: providerName }),
       // Resolved here rather than inside the dialog so the precedence between our wording and the
       // provider's lives in one tested helper instead of in a component.
       ...(() => {
-        const { text, note } = failureText(lastPayment, t);
+        const { text, note } = failureText(inLanguage(lastPayment, i18n.language), t);
         return { failureText: text, failureNote: note };
       })(),
       statePaid: t('gateway.statePaid'),
@@ -241,6 +386,15 @@ export default function useGatewayMethods({
       stateOwed: t('gateway.stateOwed'),
       stateReversed: t('gateway.stateReversed'),
       stateUnknown: t('gateway.stateUnknown'),
+      // The terminal window's own words. Unused by the scan window.
+      sendToTerminal: t('gateway.sendToTerminal'),
+      sending: t('gateway.sendingToTerminal'),
+      waitingForCard: t('gateway.waitingForCard'),
+      cancel: t('gateway.cancelTerminal'),
+      cancelHint: t('gateway.cancelTerminalHint'),
+      paidCard: t('gateway.paidCard'),
+      timedOutTitle: t('gateway.terminalTimedOutTitle'),
+      timedOutBody: t('gateway.terminalTimedOutBody'),
     },
   };
 
@@ -256,6 +410,7 @@ export default function useGatewayMethods({
     setUsdCashConfirmed,
     cashDue,
     clickTakenUzs,
+    takenByMethod,
     methodState,
     blockingMessage,
     openScan,

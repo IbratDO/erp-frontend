@@ -74,11 +74,50 @@
     "serviceId": "",
     "title": "Payme"
   },
+  "humo": {
+    "cashboxCode": "",
+    "cashboxHint": "",
+    "cashboxId": "",
+    "cashboxIdHint": "",
+    "check": "Tekshirish",
+    "checkChecksSaved": "Tekshiruv saqlangan ma’lumotlarni ko’radi.",
+    "checkNeedsSave": "Avval saqlang, keyin tekshiring.",
+    "checkNoCharge": "Bu tekshiruv terminalga murojaat qilmaydi va to'lov yaratmaydi.",
+    "checkNotReady": "Humo hali tayyor emas:",
+    "checkOk": "Humo sozlamalari to'liq va o'qiladi.",
+    "checking": "Tekshirilmoqda…",
+    "clearSecret": "Kalitni o'chirish",
+    "clearing": "O'chirilmoqda…",
+    "confirmClear": "Humo kaliti o'chiriladi va Humo o'chiriladi. Davom etasizmi?",
+    "enabledHint": "O'chiq bo'lsa, kassadagi Humo tugmasi to'lov olmaydi.",
+    "enabledLabel": "Humo yoqilgan",
+    "intro": "Rahmat terminalida karta orqali to'lov, Rahmat serveri orqali. Mijoz kartani terminalga tekkizadi. Server manzili bu yerda emas, dasturchi tomonidan serverning .env faylida o'rnatiladi.",
+    "merchantUserId": "",
+    "secretKeepHint": "Bo'sh qoldirsangiz, saqlangan kalit o'zgarmaydi.",
+    "secretKey": "Integrator kaliti (X-Api-Key)",
+    "secretMissing": "Kiritilmagan",
+    "secretNewHint": "Rahmat bergan integrator kalitini kiriting.",
+    "secretStored": "Saqlangan",
+    "serviceId": "",
+    "title": "Humo — to'lov terminali (Rahmat)",
+    "terminalSerial": "Terminal seriya raqami",
+    "terminalSerialHint": "Terminalda Sozlamalar → Integratsiya bo'limida ko'rsatilgan, masalan P3B825AGJ2217."
+  },
   "groups": {
     "shop": "Do‘kon",
     "payments": "To‘lov tizimlari",
     "danger": "Xavfli amallar"
   },
   "timeZoneTitle": "Vaqt mintaqasi",
-  "timeZoneIntro": "Butun dastur shu mintaqa vaqtida ishlaydi — ekranda ko‘rinadigan har bir sana va vaqt, hisobotlardagi kunlar, hamda formalarda avtomatik qo‘yiladigan sana. Dasturni qaysi davlatdan ochganingizga bog‘liq emas."
+  "timeZoneIntro": "Butun dastur shu mintaqa vaqtida ishlaydi — ekranda ko‘rinadigan har bir sana va vaqt, hisobotlardagi kunlar, hamda formalarda avtomatik qo‘yiladigan sana. Dasturni qaysi davlatdan ochganingizga bog‘liq emas.",
+  "unitsTitle": "Mahsulotlar va o'lchov birliklari",
+  "unitsIntro": "Yangi mahsulotga qaysi o'lchov birliklarini berish mumkin. Dona — butun son; kg, g va m — verguldan keyin bitta xona.",
+  "units": {
+    "piece": "Dona",
+    "kg": "Kilogramm (kg)",
+    "g": "Gramm (g)",
+    "m": "Metr (m)",
+    "pieceAlwaysOn": "Doim yoqilgan.",
+    "disableHint": "Birlikni o'chirish faqat yangi mahsulotlarga uni berishni to'xtatadi. Shu birlikdagi mavjud mahsulotlar qoldig'ini saqlaydi va ularni sotib olish, sotish, qaytarish va sanash mumkin."
+  }
 }

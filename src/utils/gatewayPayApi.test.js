@@ -122,3 +122,27 @@ describe('the calls that never take money', () => {
     expect(client.calls[0].url).toBe('/gateway-payments/GP-0001/reverse/');
   });
 });
+
+describe('a terminal charge', () => {
+  it('sends no scanned code, because the customer taps a card', () => {
+    const client = api();
+    charge(client, {
+      amountUzs: 50000, idempotencyKey: 'k1', saleId: 7, provider: 'humo',
+    });
+    const { body } = client.calls[0];
+    expect(body.provider).toBe('humo');
+    expect('otp_data' in body).toBe(false);
+    expect(body.amount_uzs).toBe('50000');
+    expect(body.idempotency_key).toBe('k1');
+    expect(body.sale).toBe(7);
+  });
+
+  it('cancels by our reference, at the cancel endpoint', async () => {
+    const { cancel } = await import('./gatewayPayApi');
+    const client = api();
+    cancel(client, 'GP-abc');
+    expect(client.calls[0]).toEqual({
+      method: 'post', url: '/gateway-payments/GP-abc/cancel/', body: {},
+    });
+  });
+});

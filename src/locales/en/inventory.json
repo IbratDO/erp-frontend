@@ -181,7 +181,9 @@
     "outOfCategory": "That item is not in the category being counted.",
     "emptyCategory": "There is no stock in the chosen category to count.",
     "checklistHint": "Scan the items on the list — each one turns green as it is found.",
-    "shelfEmpty": "There are no layers in this category."
+    "shelfEmpty": "There are no layers in this category.",
+    "weighFor": "{{name}}: how much is there? Weigh or measure it ({{unit}}).",
+    "weighAdd": "Add"
   },
   "layerPrice": {
     "button": "Edit",

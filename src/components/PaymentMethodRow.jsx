@@ -23,8 +23,9 @@ import {
  * completed. `Qabul qilish` opens the scanner and really takes money. So what the cashier typed
  * into the Click box counts for nothing on its own — only the provider's answer settles that part.
  *
- * **Humo and Uzcard are shown and disabled**, so staff know they are coming and nobody waits for
- * one to work. The server refuses them too: a greyed button is a courtesy, not a control.
+ * **Humo** takes a card on the Rahmat terminal: its button opens the terminal window rather than the
+ * scanner. **Uzcard is shown and disabled**, so staff know it is coming and nobody waits for it to
+ * work. The server refuses it too: a greyed button is a courtesy, not a control.
  *
  * `gw` is the whole return of `useGatewayMethods`. Passing the hook's value rather than fifteen
  * props is deliberate — the two are one thing, and a prop list is where they would drift apart.
@@ -34,8 +35,11 @@ export default function PaymentMethodRow({ gw, usdPosted = 0, t }) {
     methodAmounts, setMethodAmount,
     cashConfirmed, setCashConfirmed,
     usdCashConfirmed, setUsdCashConfirmed,
-    cashDue, clickTakenUzs, openScan, isOverAllocated, pendingCount,
+    cashDue, clickTakenUzs, takenByMethod, openScan, isOverAllocated, pendingCount,
   } = gw;
+  // Each column shows **its own** provider's money. One total under every column put Click's
+  // payment under Payme and Humo as well, which reads as the customer having paid three times.
+  const takenFor = (method) => (takenByMethod ? (takenByMethod[method] || 0) : clickTakenUzs);
 
   return (
     <div className="form-group" style={{ gridColumn: '1 / -1' }}>
@@ -55,7 +59,7 @@ export default function PaymentMethodRow({ gw, usdPosted = 0, t }) {
             : (isUsd ? formatGrouped(usdPosted, 2) : formatGrouped(methodAmounts[method]));
           const takenHere = isCash
             ? cashConfirmed
-            : (isUsd ? usdCashConfirmed : clickTakenUzs > 0);
+            : (isUsd ? usdCashConfirmed : takenFor(method) > 0);
           return (
             <div className="pay-method" key={method}>
               <span className="pay-method__name">
@@ -104,7 +108,7 @@ export default function PaymentMethodRow({ gw, usdPosted = 0, t }) {
                   {isCash || isUsd
                     ? t('gateway.cashCollected')
                     : t('gateway.clickCollected', {
-                      amount: clickTakenUzs.toLocaleString(
+                      amount: takenFor(method).toLocaleString(
                         undefined, { maximumFractionDigits: 0 },
                       ),
                     })}

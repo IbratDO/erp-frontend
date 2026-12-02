@@ -43,6 +43,18 @@ export const PAYME_FIELDS = [
   { key: 'payme_merchant_id', id: 'cashbox-id', labelKey: 'cashboxId', hintKey: 'cashboxIdHint' },
 ];
 
+/**
+ * Humo's, on the Rahmat terminal. One field: which terminal. The integrator key is the secret, and
+ * the server address is deliberately **not** a field -- the key is sent to whatever address is set,
+ * so it lives in the server's `.env` (`RAHMAT_TERMINAL_BASE_URL`), like Click's and Payme's.
+ */
+export const HUMO_FIELDS = [
+  {
+    key: 'terminal_serial_number', id: 'terminal-serial',
+    labelKey: 'terminalSerial', hintKey: 'terminalSerialHint',
+  },
+];
+
 const PaymentProviderForm = ({
   provider = 'click',
   fields = CLICK_FIELDS,

@@ -1,4 +1,5 @@
 import { layerSellingQuote } from './inventorySelling';
+import { allowsDecimal, unitShort } from './quantity';
 import { categoryTypeLabel } from './productCategoryTypes';
 
 /**
@@ -51,7 +52,13 @@ export function layerToLabelData(layer, t) {
     category: product.category || '',
     // The same figure the Inventory table shows on this very row — `layerSellingQuote` decides
     // which price that is — written the label's way.
-    price: formatLabelPrice(layerSellingQuote(layer)),
-    maxCopies: Number(layer.quantity) || 0,
+    // "14 000 so'm / kg" for anything not sold by the piece (spec §5.3). A piece's label reads
+    // exactly as it always did.
+    price: allowsDecimal(product.unit)
+      ? `${formatLabelPrice(layerSellingQuote(layer))} / ${unitShort(product.unit)}`
+      : formatLabelPrice(layerSellingQuote(layer)),
+    // One label per piece, as before. A kg, g or m layer is a sack or a roll, not 125.5 things to
+    // stick a label on, so it defaults to one; the copies box still lets somebody print more.
+    maxCopies: allowsDecimal(product.unit) ? 1 : (Number(layer.quantity) || 0),
   };
 }

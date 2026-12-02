@@ -1,3 +1,4 @@
+import { positiveQuantity } from './quantity';
 /** Helpers mirroring Orders tab planned supplier/selling summaries (same rules, no FX). */
 
 export function numOrZero(v) {
@@ -8,7 +9,7 @@ export function numOrZero(v) {
 /** Selling summary string for one line ("$X/u" from USD buckets or legacy selling_price). */
 export function plannedSellingSummary(order) {
   if (!order) return '';
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const usdTotal = numOrZero(order.selling_usd_cash) + numOrZero(order.selling_usd_card);
   if (usdTotal > 0) return `$${(usdTotal / qi).toFixed(2)}/u`;
   const pu = parseFloat(order.selling_price);
@@ -21,7 +22,7 @@ export function plannedSellingSummary(order) {
 /** Numeric planned USD selling per unit (for forms); null if none. */
 export function plannedSellingUsdPerUnit(order) {
   if (!order) return null;
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const usdTotal = numOrZero(order.selling_usd_cash) + numOrZero(order.selling_usd_card);
   if (usdTotal > 0) return usdTotal / qi;
   const pu = parseFloat(order.selling_price);
@@ -39,7 +40,7 @@ export function plannedSellingUzsSummary(order) {
 /** Planned soum supplier cost per unit as a display string; '' when the line has none. */
 export function plannedSupplierUzsPerUnit(order) {
   if (!order) return '';
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const uzs = numOrZero(order.supplier_cost_uzs_cash) + numOrZero(order.supplier_cost_uzs_card);
   if (uzs <= 0) return '';
   return `${(uzs / qi).toLocaleString(undefined, { maximumFractionDigits: 0 })} UZS/u`;
@@ -48,7 +49,7 @@ export function plannedSupplierUzsPerUnit(order) {
 /** Numeric planned UZS selling per unit (for forms); null if none. */
 export function plannedSellingUzsPerUnit(order) {
   if (!order) return null;
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const uzsTotal = numOrZero(order.selling_uzs_cash) + numOrZero(order.selling_uzs_card);
   if (uzsTotal > 0) return uzsTotal / qi;
   return null;
@@ -57,7 +58,7 @@ export function plannedSellingUzsPerUnit(order) {
 /** Per-unit supplier buckets for table cells (UZS-only vs USD branches match plannedSupplierPerUnit). */
 export function plannedSupplierUnitParts(order) {
   if (!order) return { uzsPerUnit: null, usdPerUnit: null };
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const uzs = numOrZero(order.supplier_cost_uzs_cash) + numOrZero(order.supplier_cost_uzs_card);
   const usdTot = parseFloat(order.cost_total) || 0;
   const usdPu = parseFloat(order.cost_per_unit);
@@ -85,7 +86,7 @@ export function plannedSupplierUnitParts(order) {
  */
 export function plannedSupplierPerUnit(order) {
   if (!order) return '—';
-  const qi = Math.max(parseInt(order.ordered_quantity, 10) || 1, 1);
+  const qi = positiveQuantity(order.ordered_quantity);
   const usdBuckets = numOrZero(order.supplier_cost_usd_cash) + numOrZero(order.supplier_cost_usd_card);
   if (usdBuckets > 0) return `$${(usdBuckets / qi).toFixed(2)}`;
   const usdTot = parseFloat(order.cost_total) || 0;

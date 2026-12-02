@@ -1,3 +1,4 @@
+import { addQuantities, formatByUnit, sumByUnit, UNIT_PIECE } from './quantity';
 /** Build grouped display rows for the Orders table (multi-item order = one row). */
 
 /** Total cargo cost for the whole shipment (cargo pool) this order belongs to —
@@ -96,18 +97,28 @@ export function aggregateGroupOrders(groupOrders) {
   const ids = groupOrders.map((o) => o.id);
   // Cancelled lines never counted toward quantity/cost rollups — matches Sales' group aggregation.
   const activeOrders = groupOrders.filter((o) => o.status !== 'cancelled');
-  const quantity = activeOrders.reduce((sum, o) => sum + (parseInt(o.ordered_quantity, 10) || 0), 0);
+  // One total per unit. `quantity` stays a number while every line shares a unit (pieces exactly
+  // as before) and is null when they do not, so nothing compares "1 phone + 2.5 kg" with a count.
+  const unitOf = (o) => o.product_detail?.unit || UNIT_PIECE;
+  const orderedByUnit = sumByUnit(activeOrders, unitOf, (o) => o.ordered_quantity);
+  const groupUnits = Object.keys(orderedByUnit);
+  const quantity = groupUnits.length <= 1 ? (orderedByUnit[groupUnits[0]] || 0) : null;
+  const quantityUnit = groupUnits.length === 1 ? groupUnits[0] : null;
+  const quantityLabel = quantityUnit === UNIT_PIECE || groupUnits.length === 0
+    ? (quantity || 0)
+    : formatByUnit(orderedByUnit);
   // Uncounted lines contribute their full ordered quantity, so the collapsed row only shows
   // "27 / 30" once something has genuinely arrived short.
   const receivedQuantity = activeOrders.reduce(
-    (sum, o) =>
-      sum +
-      (o.received_quantity === null || o.received_quantity === undefined
-        ? parseInt(o.ordered_quantity, 10) || 0
-        : parseInt(o.received_quantity, 10) || 0),
+    (sum, o) => addQuantities(
+      sum,
+      o.received_quantity === null || o.received_quantity === undefined
+        ? (Number(o.ordered_quantity) || 0)
+        : (Number(o.received_quantity) || 0),
+    ),
     0,
   );
-  const hasShortfall = activeOrders.some((o) => (parseInt(o.shortfall_quantity, 10) || 0) > 0);
+  const hasShortfall = activeOrders.some((o) => ((Number(o.shortfall_quantity) || 0)) > 0);
   const costTotal = activeOrders.reduce((sum, o) => sum + (parseFloat(o.cost_total) || 0), 0);
   const orderUzs = activeOrders.reduce(
     (sum, o) => sum + (parseFloat(o.order_payment_uzs_cash) || 0) + (parseFloat(o.order_payment_uzs_card) || 0),
@@ -142,6 +153,8 @@ export function aggregateGroupOrders(groupOrders) {
     ids,
     idsLabel: ids.length > 1 ? `#${ids[0]}–${ids[ids.length - 1]}` : `#${ids[0]}`,
     quantity,
+    quantityUnit,
+    quantityLabel,
     receivedQuantity,
     hasShortfall,
     costTotal,

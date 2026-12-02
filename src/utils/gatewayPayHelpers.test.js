@@ -413,3 +413,41 @@ describe('showing the server s own refusal', () => {
     expect(errorText(undefined, 'fallback')).toBe('fallback');
   });
 });
+
+describe('terminal helpers', () => {
+  const {
+    cardLine, inLanguage, isOnTerminal, isTerminalProvider, usableByProvider,
+  } = require('./gatewayPayHelpers');
+
+  it('adds up usable money per provider', () => {
+    expect(usableByProvider([
+      { provider: 'click', consumable: true, unapplied_uzs: '300' },
+      { provider: 'humo', consumable: true, unapplied_uzs: '700' },
+      { provider: 'humo', consumable: false, unapplied_uzs: '999' },
+    ])).toEqual({ click: 300, humo: 700 });
+  });
+
+  it('only queued or running payments are on the terminal', () => {
+    expect(isOnTerminal({ status: 'sending' })).toBe(true);
+    expect(isOnTerminal({ status: 'created' })).toBe(true);
+    // Unknown blocks completion but is not waiting for a card.
+    expect(isOnTerminal({ status: 'unknown' })).toBe(false);
+    expect(isOnTerminal({ status: 'paid' })).toBe(false);
+  });
+
+  it('knows which providers are terminals', () => {
+    expect(isTerminalProvider('humo')).toBe(true);
+    expect(isTerminalProvider('click')).toBe(false);
+  });
+
+  it('prints the card as its first and last four', () => {
+    expect(cardLine({ card_pan: '986060******4233' })).toBe('9860 •••• 4233');
+    expect(cardLine({ card_pan: '' })).toBe('');
+  });
+
+  it('shows the terminal\'s Russian words on a Russian till', () => {
+    const p = { failure_message: 'Rad etildi', failure_message_ru: 'Отклонено' };
+    expect(inLanguage(p, 'ru').failure_message).toBe('Отклонено');
+    expect(inLanguage(p, 'uz').failure_message).toBe('Rad etildi');
+  });
+});

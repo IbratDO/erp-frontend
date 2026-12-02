@@ -452,3 +452,22 @@ export function buildTopSlots(series, limit = 5) {
     )].sort((a, b) => (totals.get(b) || 0) - (totals.get(a) || 0) || a.localeCompare(b)),
   };
 }
+
+/**
+ * Facts as the quantity charts see them for one unit: a fact in another unit keeps its money and
+ * its place in every count, and contributes **no units**. So "units sold" is one unit's total,
+ * never 3 phones + 2.5 kg, while revenue and number-of-sales charts still see everything.
+ * A pieces-only shop's facts all pass through untouched.
+ */
+export function factsInUnit(facts, unit = 'piece') {
+  return (facts || []).map((f) => (
+    (f.unit || 'piece') === unit ? f : { ...f, units: 0 }
+  ));
+}
+
+/** Units present in the facts, in the fixed order -- the selector shows when there is a choice. */
+export function unitsInFacts(...factLists) {
+  const seen = new Set();
+  factLists.forEach((list) => (list || []).forEach((f) => seen.add(f.unit || 'piece')));
+  return ['piece', 'kg', 'g', 'm'].filter((u) => seen.has(u));
+}

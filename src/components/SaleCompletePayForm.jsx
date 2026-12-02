@@ -5,7 +5,7 @@ import usePermissions from '../hooks/usePermissions';
 import AmountInput from './AmountInput';
 import ShortfallClassificationFields from './ShortfallClassificationFields';
 import cbuRateLabel from '../utils/cbuRateLabel';
-import ClickChargeModal from './ClickChargeModal';
+import GatewayChargeModal from './GatewayChargeModal';
 import './GatewayUI.css';
 import {
   formatGrouped,
@@ -921,7 +921,7 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
 
       {/* Outside the completion form on purpose: a form nested in a form is invalid HTML, and the
           inner submit would bubble up and complete the sale instead of charging the card. */}
-      <ClickChargeModal {...gw.modalProps} />
+      <GatewayChargeModal {...gw.modalProps} />
     </Modal>
   );
 }

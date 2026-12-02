@@ -1,4 +1,13 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  addQuantities,
+  allowsDecimal,
+  formatByUnit,
+  formatQuantity,
+  parseQuantity,
+  sumByUnit,
+  UNIT_PIECE,
+} from '../utils/quantity';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
 import Modal, { WIDE } from '../components/Modal';
@@ -73,7 +82,7 @@ import ShortfallClassificationFields, {
 } from '../components/ShortfallClassificationFields';
 import TransferClassificationFields from '../components/TransferClassificationFields';
 import PaymentMethodRow from '../components/PaymentMethodRow';
-import ClickChargeModal from '../components/ClickChargeModal';
+import GatewayChargeModal from '../components/GatewayChargeModal';
 import useGatewayMethods from '../hooks/useGatewayMethods';
 import { withGatewayRefs, withGatewayRefsOnEveryLine } from '../utils/gatewayPayHelpers';
 import { transferInSaleCurrency } from '../utils/saleCompletePayHelpers';
@@ -146,7 +155,7 @@ const SALE_SORT_ACCESSORS = {
     }
     return '';
   },
-  quantity: (s) => parseInt(s.quantity, 10) || 0,
+  quantity: (s) => Number(s.quantity) || 0,
   selling_price: (s) => parseFloat(s.selling_price) || 0,
   total_amount: (s) => parseFloat(s.total_amount) || 0,
   discount_credit: (s) =>
@@ -215,16 +224,19 @@ function renderSaleNoteCell(note) {
  * ordered. A short delivery sells what arrived, so the plain number alone would leave the
  * user wondering why the total is smaller than the order they placed.
  */
-function renderSaleQuantityCell(quantity, orderedQuantity, t) {
-  const qty = parseInt(quantity, 10) || 0;
-  const ordered = orderedQuantity == null ? null : parseInt(orderedQuantity, 10);
-  if (ordered == null || !Number.isInteger(ordered) || ordered <= qty) {
-    return <>{qty}</>;
+function renderSaleQuantityCell(quantity, orderedQuantity, t, unit) {
+  // `Number`, not `parseInt`: 98.2 of 100.5 kg must not read as 98 of 100.
+  const qty = Number(quantity) || 0;
+  const ordered = orderedQuantity == null ? null : Number(orderedQuantity);
+  // A kg/g/m figure says its unit; a piece count reads exactly as it always did.
+  const show = (n) => (allowsDecimal(unit) ? formatQuantity(n, unit) : formatQuantity(n));
+  if (ordered == null || !Number.isFinite(ordered) || ordered <= qty) {
+    return <>{show(qty)}</>;
   }
   return (
-    <span title={t('completeFromOrder.partialQtyHint', { qty, ordered })}>
-      <strong>{qty}</strong>
-      <span style={{ color: '#999' }}> / {ordered}</span>
+    <span title={t('completeFromOrder.partialQtyHint', { qty: show(qty), ordered: show(ordered) })}>
+      <strong>{show(qty)}</strong>
+      <span style={{ color: '#999' }}> / {show(ordered)}</span>
       <span
         style={{
           marginLeft: '6px',
@@ -236,7 +248,9 @@ function renderSaleQuantityCell(quantity, orderedQuantity, t) {
           whiteSpace: 'nowrap',
         }}
       >
-        {t('completeFromOrder.partialQtyBadge', { count: ordered - qty })}
+        {t('completeFromOrder.partialQtyBadge', {
+          count: Number(formatQuantity(addQuantities(ordered, -qty))),
+        })}
       </span>
     </span>
   );
@@ -859,7 +873,8 @@ const Sales = () => {
     if (!list.length) {
       return { quantity: 0, totalAmount: 0, totalAmountCurrency: null, totalDiscount: 0, totalDiscountCurrency: null, uzs: 0, usd: 0 };
     }
-    let quantity = 0;
+    // Collected rather than added: units sold are totalled per unit below, never across them.
+    const counted = [];
     let totalAmount = 0;
     let uzs = 0;
     let usd = 0;
@@ -869,7 +884,7 @@ const Sales = () => {
       // table — you still need to see that it was cancelled — but it does not add to the total,
       // which is read as "how much went out".
       if (s.status !== 'cancelled') {
-        quantity += parseInt(s.quantity, 10) || 0;
+        counted.push(s);
       }
       totalAmount += parseFloat(s.total_amount) || 0;
       saleCurrencies.add(s.sale_currency || 'USD');
@@ -878,7 +893,14 @@ const Sales = () => {
     }
     const { total: totalDiscount, currency: totalDiscountCurrency } = sumSalesDiscountTotals(list);
     const totalAmountCurrency = saleCurrencies.size === 1 ? [...saleCurrencies][0] : null;
-    return { quantity, totalAmount, totalAmountCurrency, totalDiscount, totalDiscountCurrency, uzs, usd };
+    const quantitiesByUnit = sumByUnit(
+      counted, (row) => row.product_detail?.unit || UNIT_PIECE, (row) => row.quantity,
+    );
+    const quantity = quantitiesByUnit[UNIT_PIECE] || 0;
+    return {
+      quantity, quantitiesByUnit, totalAmount, totalAmountCurrency, totalDiscount,
+      totalDiscountCurrency, uzs, usd,
+    };
   }, [filteredSales]);
 
   const productIdsWithPositiveInventory = useMemo(() => {
@@ -1047,7 +1069,10 @@ const Sales = () => {
     });
   };
 
-  const batchTotals = useMemo(() => batchLineTotals(batchLines), [batchLines]);
+  const batchTotals = useMemo(
+    () => batchLineTotals(batchLines, batchDefaults.sale_currency || 'USD'),
+    [batchLines, batchDefaults.sale_currency],
+  );
 
   const addBatchLine = () => {
     setBatchLines((lines) => [...lines, emptyBatchLine()]);
@@ -1188,9 +1213,17 @@ const Sales = () => {
       }
       return batchItemFromLine(l, batchDefaults.sale_currency);
     });
+    // Each line in its product's own unit, before stock is compared. Refused, never rounded.
+    for (const l of withProduct) {
+      const { error } = parseQuantity(l.quantity, l.unit || UNIT_PIECE);
+      if (error) {
+        showNotification(t(error, { ns: 'common' }), 'error');
+        return;
+      }
+    }
     for (const l of withProduct) {
       const batchId = parseInt(l.inventory_batch_id, 10);
-      const need = parseInt(l.quantity, 10) || 0;
+      const need = Number(l.quantity) || 0;
       const layer = findInventoryLayer(freshInventory, batchId);
       const onShelf = layer ? Number(layer.quantity) || 0 : 0;
       const pid = parseInt(l.product, 10);
@@ -1221,8 +1254,8 @@ const Sales = () => {
     const needByProduct = new Map();
     for (const l of withProduct) {
       const pid = parseInt(l.product, 10);
-      const q = parseInt(l.quantity, 10) || 0;
-      needByProduct.set(pid, (needByProduct.get(pid) || 0) + q);
+      const q = Number(l.quantity) || 0;
+      needByProduct.set(pid, addQuantities(needByProduct.get(pid) || 0, q));
     }
     for (const [pid, need] of needByProduct) {
       const rows = freshInventory.filter((x) => Number(x.product) === pid);
@@ -1570,11 +1603,18 @@ const Sales = () => {
       // by quantity across every line's Dispatch so the group's total cost recorded matches what
       // was actually spent (avoids double/triple-counting the trip cost into COGS/P&L per product).
       const rawCost = parseFloat(dispatchFormData.delivery_cost) || 0;
+      // The weight each sale carries -- the server's `fee_weights` rule. Quantity while every
+      // line shares a unit (pieces exactly as before); sale value once units differ, because
+      // 1 phone and 750 g of spice are not 751 of anything.
+      const groupSales = saleIds.map((sid) => sales.find((x) => x.id === sid));
+      const units = new Set(groupSales.map((x) => x?.product_detail?.unit || UNIT_PIECE));
+      const weightOf = (x) => (
+        units.size <= 1
+          ? (Number(x?.quantity) || 1)
+          : (parseFloat(x?.total_amount) || 0)
+      );
       const totalQty =
-        saleIds.reduce((sum, sid) => {
-          const s = sales.find((x) => x.id === sid);
-          return sum + (parseInt(s?.quantity, 10) || 1);
-        }, 0) || saleIds.length;
+        groupSales.reduce((sum, x) => sum + weightOf(x), 0) || saleIds.length;
       const perUnit = totalQty > 0 ? rawCost / totalQty : 0;
       let allocatedSoFar = 0;
       const lineCosts = saleIds.map((sid, idx) => {
@@ -1582,7 +1622,7 @@ const Sales = () => {
           return Math.round((rawCost - allocatedSoFar) * 100) / 100;
         }
         const s = sales.find((x) => x.id === sid);
-        const qty = parseInt(s?.quantity, 10) || 1;
+        const qty = weightOf(s);
         const share = Math.round(perUnit * qty * 100) / 100;
         allocatedSoFar += share;
         return share;
@@ -1676,7 +1716,7 @@ const Sales = () => {
         // again. `sc` is already computed above for the uzs/usd prefill.
         sale_currency: sc,
         product_detail: s.product_detail,
-        quantity: parseInt(s.quantity, 10) || 0,
+        quantity: Number(s.quantity) || 0,
         orderedQuantity: s.order_ordered_quantity ?? null,
         selling_price: s.selling_price != null && s.selling_price !== '' ? String(s.selling_price) : '',
         uzs: sc === 'UZS' && remaining != null ? String(Math.round(remaining)) : '',
@@ -2784,7 +2824,11 @@ const Sales = () => {
         <td className={detailClass}><strong>{sale.product_detail?.color || '-'}</strong></td>
         <td className={detailClass}>{saleTypeLabel}</td>
         <td className={detailClass}>{renderPackageCell(sale, packages)}</td>
-        <td className={detailClass}>{sale.quantity}</td>
+        <td className={detailClass}>
+          {allowsDecimal(sale.product_detail?.unit)
+            ? formatQuantity(sale.quantity, sale.product_detail.unit)
+            : formatQuantity(sale.quantity)}
+        </td>
         <td className={detailClass}>{formatDisplayAmount(sale.selling_price, sale.sale_currency || 'USD')}</td>
         <td className={detailClass}>{formatDisplayAmount(sale.total_amount, sale.sale_currency || 'USD')}</td>
         <td className={detailClass} style={{ fontSize: detail ? undefined : '0.9em' }}>
@@ -3003,7 +3047,9 @@ const Sales = () => {
             return (
               <p style={{ margin: '0 0 12px', color: '#4a5568', fontSize: '0.9em' }}>
                 {t('completeFromOrder.qty')}:{' '}
-                {renderSaleQuantityCell(cfoSale.quantity, cfoSale.order_ordered_quantity, t)}
+                {renderSaleQuantityCell(
+                  cfoSale.quantity, cfoSale.order_ordered_quantity, t, cfoSale.product_detail?.unit,
+                )}
               </p>
             );
           })()}
@@ -3292,7 +3338,7 @@ const Sales = () => {
       {/* Outside the completion form on purpose: a form nested in a form is invalid
           HTML, and the inner submit would bubble up and complete the sale instead of
           charging the card. */}
-      <ClickChargeModal {...cfoGw.modalProps} />
+      <GatewayChargeModal {...cfoGw.modalProps} />
 
       <Modal
         open={showCompleteFromOrderGroupForm}
@@ -3407,7 +3453,9 @@ const Sales = () => {
                         #{line.saleId} — {line.product_detail?.brand} {line.product_detail?.model}
                       </td>
                       <td className="batch-sale-lines__td--num">
-                        {renderSaleQuantityCell(line.quantity, line.orderedQuantity, t)}
+                        {renderSaleQuantityCell(
+                          line.quantity, line.orderedQuantity, t, line.product_detail?.unit,
+                        )}
                       </td>
                       <td className="batch-sale-lines__td--num">
                         <AmountInput
@@ -3557,7 +3605,7 @@ const Sales = () => {
       {/* Outside the completion form on purpose: a form nested in a form is invalid
           HTML, and the inner submit would bubble up and complete the sale instead of
           charging the card. */}
-      <ClickChargeModal {...cfoGroupGw.modalProps} />
+      <GatewayChargeModal {...cfoGroupGw.modalProps} />
 
       {completePaySale && shopDeliverySettlementRequiredForGroup(completePaySale) && (
         <SaleDeliverySettlementForm
@@ -3984,7 +4032,9 @@ const Sales = () => {
                         {t('table.totalFooter')}
                       </td>
                       <td className="batch-sale-lines__td--num">
-                        {batchTotals.quantity || '—'}
+                        {Object.keys(batchTotals.quantitiesByUnit || {}).some((u) => u !== UNIT_PIECE)
+                          ? formatByUnit(batchTotals.quantitiesByUnit)
+                          : (batchTotals.quantity || '—')}
                       </td>
                       <td className="batch-sale-lines__td--num">
                         {batchTotals.amount > 0
@@ -4339,7 +4389,7 @@ const Sales = () => {
                       <td>—</td>
                       <td>{saleTypeLabel}</td>
                       <td><span style={{ color: '#bbb' }}>—</span></td>
-                      <td>{agg.quantity}</td>
+                      <td>{agg.quantityLabel}</td>
                       <td>—</td>
                       <td>
                         {agg.saleCurrency
@@ -4410,7 +4460,13 @@ const Sales = () => {
                 watch reads as an accounting fault rather than a page still loading.
               */}
               <td style={{ fontWeight: 600 }}>
-                {salesFullyLoaded ? salesColumnTotals.quantity.toLocaleString() : '—'}
+                {/* Pieces only: the number, as before. With kg, g or m in the list: one total per
+                    unit, never one sum across them. */}
+                {salesFullyLoaded ? (
+                  Object.keys(salesColumnTotals.quantitiesByUnit || {}).some((u) => u !== UNIT_PIECE)
+                    ? formatByUnit(salesColumnTotals.quantitiesByUnit)
+                    : salesColumnTotals.quantity.toLocaleString()
+                ) : '—'}
               </td>
               <td>—</td>
               <td style={{ fontWeight: 600 }}>

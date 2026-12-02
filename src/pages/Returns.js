@@ -1,4 +1,16 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import {
+  addQuantities,
+  allowsDecimal,
+  formatByUnit,
+  formatQuantity,
+  parseQuantity,
+  quantityStep,
+  subtractQuantities,
+  sumByUnit,
+  UNIT_PIECE,
+} from '../utils/quantity';
+
 import api from '../utils/api';
 import cbuRateLabel from '../utils/cbuRateLabel';
 import Modal from '../components/Modal';
@@ -42,6 +54,13 @@ import BusyForm, { SubmitButton } from '../components/BusyForm';
 import TableDownloadButton from '../components/TableDownloadButton';
 import { appZoneMonthOf, appZoneYearOf } from '../utils/appTimeZone';
 
+
+/** A row's unit for `formatQuantity`: named for kg, g and m; none for pieces, which print bare. */
+const unitLabelFor = (row) => {
+  const unit = row?.product_detail?.unit;
+  return allowsDecimal(unit) ? unit : undefined;
+};
+
 function returnProductPickerLabel(p, tr) {
   if (!p) return '';
   return tr('productPicker', { brand: p.brand, model: p.model, size: p.size, color: p.color });
@@ -70,8 +89,10 @@ function salePaidLegs(sale, quantity) {
   if (!legs) return { uzs: 0, usd: 0 };
   let uzs = Number(legs.uzs) || 0;
   let usd = Number(legs.usd) || 0;
-  const soldQty = parseInt(sale?.quantity, 10) || 0;
-  const qty = parseInt(quantity, 10) || 0;
+  // `Number`: 0.3 of a 2.5 kg sale refunds 0.12 of it. `parseInt` read both as whole numbers,
+  // so 0.3 kg came back as nothing at all.
+  const soldQty = Number(sale?.quantity) || 0;
+  const qty = Number(quantity) || 0;
   if (soldQty > 0 && qty > 0 && qty < soldQty) {
     uzs = (uzs * qty) / soldQty;
     usd = (usd * qty) / soldQty;
@@ -393,15 +414,17 @@ const Returns = () => {
   }, [filters]);
 
   const returnColumnTotals = useMemo(() => {
-    let quantity = 0;
     let uzs = 0;
     let usd = 0;
     for (const r of filteredReturns) {
-      quantity += parseInt(r.quantity, 10) || 0;
       uzs += (parseFloat(r.refund_uzs_cash) || 0) + (parseFloat(r.refund_uzs_card) || 0);
       usd += (parseFloat(r.refund_usd_cash) || 0) + (parseFloat(r.refund_usd_card) || 0);
     }
-    return { quantity, uzs, usd };
+    // One total per unit; `quantity` keeps meaning pieces, so a pieces-only page is unchanged.
+    const quantitiesByUnit = sumByUnit(
+      filteredReturns, (r) => r.product_detail?.unit || UNIT_PIECE, (r) => r.quantity,
+    );
+    return { quantity: quantitiesByUnit[UNIT_PIECE] || 0, quantitiesByUnit, uzs, usd };
   }, [filteredReturns]);
 
   /** Units already tied to return rows per sale (any refund status) — prevents over-returning the same sale line. */
@@ -413,17 +436,23 @@ const Returns = () => {
       if (typeof sid === 'object' && sid !== null) sid = sid.id;
       sid = Number(sid);
       if (!Number.isFinite(sid)) continue;
-      const q = parseInt(r.quantity, 10) || 0;
-      m.set(sid, (m.get(sid) || 0) + q);
+      // Exact: 0.3 + 0.7 kg is 1.0, and `parseInt` would have counted both as nothing.
+      m.set(sid, addQuantities(m.get(sid) || 0, Number(r.quantity) || 0));
     }
     return m;
   }, [returns]);
+
+  // The unit of the sale being returned, for the input's step and the figures under it.
+  const selectedReturnUnit = useMemo(() => {
+    const s = formData.sale ? sales.find((x) => x.id === parseInt(formData.sale, 10)) : null;
+    return s?.product_detail?.unit || UNIT_PIECE;
+  }, [formData.sale, sales]);
 
   const getRemainingReturnQtyForSale = useCallback(
     (sale) => {
       if (!sale?.id) return 0;
       const used = qtyReturnedBySaleId.get(sale.id) || 0;
-      return Math.max(0, (parseInt(sale.quantity, 10) || 0) - used);
+      return Math.max(0, subtractQuantities(Number(sale.quantity) || 0, used));
     },
     [qtyReturnedBySaleId]
   );
@@ -700,11 +729,19 @@ const Returns = () => {
       showNotification(t('notifications.notesRequiredOther'), 'error');
       return;
     }
-    const qty = parseInt(formData.quantity, 10);
-    if (!Number.isFinite(qty) || qty < 1) {
-      showNotification(t('notifications.invalidQuantity'), 'error');
+    // In the sold product's own unit, and no more than is still returnable. Refused, never
+    // rounded -- the server checks the same again.
+    const returnSale = formData.sale
+      ? sales.find((x) => x.id === parseInt(formData.sale, 10))
+      : null;
+    const parsedQty = parseQuantity(formData.quantity, returnSale?.product_detail?.unit, {
+      maximum: returnSale ? getRemainingReturnQtyForSale(returnSale) : null,
+    });
+    if (parsedQty.error) {
+      showNotification(t(parsedQty.error, { ns: 'common' }), 'error');
       return;
     }
+    const qty = Number(parsedQty.value);
     const refundUzs = parseFloat(String(formData.sold_price_uzs ?? '').trim()) || 0;
     const refundUsd = parseFloat(String(formData.sold_price_usd ?? '').trim()) || 0;
     if (refundUzs < 0 || refundUsd < 0) {
@@ -1404,7 +1441,9 @@ const Returns = () => {
                 <label>{t('form.quantityLabel')}</label>
                 <input
                   type="number"
-                  min="1"
+                  min={quantityStep(selectedReturnUnit)}
+                  step={quantityStep(selectedReturnUnit)}
+                  inputMode={allowsDecimal(selectedReturnUnit) ? 'decimal' : 'numeric'}
                   max={
                     formData.sale
                       ? (() => {
@@ -1431,11 +1470,11 @@ const Returns = () => {
                   const alreadyReturned = qtyReturnedBySaleId.get(selectedSale.id) || 0;
                   return (
                     <small style={{ color: '#666', marginTop: '4px', display: 'block' }}>
-                      {t('form.originalSaleQty')} <strong>{selectedSale.quantity}</strong>
+                      {t('form.originalSaleQty')} <strong>{formatQuantity(selectedSale.quantity, unitLabelFor(selectedSale))}</strong>
                       {' · '}
-                      {t('form.alreadyOnReturns')} <strong>{alreadyReturned}</strong>
+                      {t('form.alreadyOnReturns')} <strong>{formatQuantity(alreadyReturned, unitLabelFor(selectedSale))}</strong>
                       {' · '}
-                      {t('form.canStillReturn')} <strong>{remaining}</strong>
+                      {t('form.canStillReturn')} <strong>{formatQuantity(remaining, unitLabelFor(selectedSale))}</strong>
                     </small>
                   );
                 })()}
@@ -2023,7 +2062,9 @@ const Returns = () => {
                   </td>
                   <td>{returnItem.customer_detail?.name || <span style={{ color: '#bbb' }}>—</span>}</td>
                   <td>{returnItem.customer_detail?.telephone || <span style={{ color: '#bbb' }}>—</span>}</td>
-                  <td>{returnItem.quantity}</td>
+                  <td>
+                    {formatQuantity(returnItem.quantity, unitLabelFor(returnItem))}
+                  </td>
                   <td>{t(`reasons.${returnItem.reason}`, { defaultValue: returnItem.reason })}</td>
                   <td>
                     {(() => { const v = (parseFloat(returnItem.refund_uzs_cash) || 0) + (parseFloat(returnItem.refund_uzs_card) || 0); return v > 0 ? <span style={{ color: '#4caf50' }}>{v.toLocaleString()} UZS</span> : <span style={{ color: '#bbb' }}>—</span>; })()}
@@ -2043,7 +2084,11 @@ const Returns = () => {
               <td colSpan="12" style={{ textAlign: 'right' }}>
                 {t('table.total')}
               </td>
-              <td style={{ fontWeight: 600 }}>{returnColumnTotals.quantity.toLocaleString()}</td>
+              <td style={{ fontWeight: 600 }}>
+                {Object.keys(returnColumnTotals.quantitiesByUnit).some((u) => u !== UNIT_PIECE)
+                  ? formatByUnit(returnColumnTotals.quantitiesByUnit)
+                  : returnColumnTotals.quantity.toLocaleString()}
+              </td>
               <td>—</td>
               <td style={{ fontWeight: 600 }}>
                 {returnColumnTotals.uzs > 0 ? `${returnColumnTotals.uzs.toLocaleString()} UZS` : '—'}

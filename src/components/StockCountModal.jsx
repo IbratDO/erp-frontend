@@ -9,6 +9,9 @@ import useBarcodeScanner from '../hooks/useBarcodeScanner';
 import { normalizeScan } from '../utils/layerBarcode';
 import { beepError, beepOk, primeScanBeep } from '../utils/scanBeep';
 import StockCountReport from './StockCountReport';
+import {
+  allowsDecimal, formatQuantity, parseQuantity, quantityStep, unitShort,
+} from '../utils/quantity';
 
 /**
  * Inventarizatsiya — walking the shop with a scanner and putting the books right afterwards.
@@ -110,22 +113,64 @@ export default function StockCountModal({ open, onClose }) {
     if (status === 'counted' && count?.id) loadReport(count.id);
   }, [status, count?.id, loadReport]);
 
+  // A kg, g or m label that has just been scanned, waiting for the weight read off the scale.
+  // One scan of a sack is not "1 kg", so the server names the layer back instead of counting it.
+  const [weighing, setWeighing] = useState(null);
+  const [weighed, setWeighed] = useState('');
+
+  const recordScan = useCallback(async (body) => {
+    const res = await api.post(`/stock-counts/${count.id}/scan/`, body);
+    if (res.data.needs_quantity) {
+      setWeighed('');
+      setWeighing({
+        batchId: res.data.batch_id,
+        unit: res.data.unit,
+        name: res.data.product_detail
+          ? `${res.data.product_detail.brand} | ${res.data.product_detail.model}`
+          : `#${res.data.batch_id}`,
+      });
+      return null;
+    }
+    return res.data.line;
+  }, [count]);
+
   const handleScan = useCallback(async (raw) => {
     const code = normalizeScan(raw);
     if (!code || !count || count.status !== 'open') return;
     try {
-      const res = await api.post(`/stock-counts/${count.id}/scan/`, { barcode: code });
-      const line = res.data.line;
+      const line = await recordScan({ barcode: code });
+      if (!line) return; // waiting for a weight -- see the box below the heading
       const name = line.product_detail
         ? `${line.product_detail.brand} | ${line.product_detail.model} · ${line.product_detail.size}`
         : `#${line.batch_id}`;
-      say('ok', t('stockCount.scanned', { name, counted: line.counted_quantity }));
+      say('ok', t('stockCount.scanned', { name, counted: formatQuantity(line.counted_quantity) }));
       await loadLines(count.id);
     } catch (err) {
       const msg = err?.response?.data?.error;
       say('error', msg || t('stockCount.scanUnknown', { code }));
     }
-  }, [count, say, t, loadLines]);
+  }, [count, say, t, loadLines, recordScan]);
+
+  /** Add the weighed amount for the layer just scanned. Zero is allowed: an empty sack is an answer. */
+  const addWeighed = async (e) => {
+    e?.preventDefault?.();
+    if (!weighing) return;
+    const { value, error } = parseQuantity(weighed, weighing.unit, { allowZero: true });
+    if (error) {
+      say('error', t(error, { ns: 'common' }));
+      return;
+    }
+    try {
+      const line = await recordScan({ batch_id: weighing.batchId, units: value });
+      setWeighing(null);
+      say('ok', t('stockCount.scanned', {
+        name: weighing.name, counted: formatQuantity(line?.counted_quantity, weighing.unit),
+      }));
+      await loadLines(count.id);
+    } catch (err) {
+      say('error', err?.response?.data?.error || t('stockCount.errGeneric', { step: '' }));
+    }
+  };
 
   useBarcodeScanner({ enabled: open && status === 'open', onScan: handleScan });
 
@@ -168,6 +213,11 @@ export default function StockCountModal({ open, onClose }) {
   const productName = (line) => (line.product_detail
     ? `${line.product_detail.brand} | ${line.product_detail.model}`
     : `#${line.batch_id}`);
+
+  // "25", never "25.0"; a kg/g/m line says its unit.
+  const lineQty = (line, value) => (allowsDecimal(line.product_detail?.unit)
+    ? formatQuantity(value, line.product_detail.unit)
+    : formatQuantity(value));
 
   const scanned = useMemo(
     () => lines.filter((l) => l.counted_quantity != null)
@@ -304,6 +354,32 @@ export default function StockCountModal({ open, onClose }) {
               {t('stockCount.checklistHint')}
             </p>
           ) : null}
+          {weighing ? (
+            <form className="form-card" onSubmit={addWeighed} style={{ padding: 12, marginBottom: 12 }}>
+              <label htmlFor="stock-count-weighed">
+                {t('stockCount.weighFor', { name: weighing.name, unit: unitShort(weighing.unit) })}
+              </label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+                <input
+                  id="stock-count-weighed"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step={quantityStep(weighing.unit)}
+                  value={weighed}
+                  onChange={(e) => setWeighed(e.target.value)}
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
+                  autoFocus
+                  style={{ width: '8em' }}
+                />
+                <span>{unitShort(weighing.unit)}</span>
+                <button type="submit" className="btn-primary">{t('stockCount.weighAdd')}</button>
+                <button type="button" className="btn-edit" onClick={() => setWeighing(null)}>
+                  {t('actions.cancel', { ns: 'common' })}
+                </button>
+              </div>
+            </form>
+          ) : null}
           <div className="data-table-scroll">
             <table className="data-table">
               <thead>
@@ -333,9 +409,9 @@ export default function StockCountModal({ open, onClose }) {
                     <td>
                       {line.counted_quantity == null
                         ? <span className="stock-count-pending">—</span>
-                        : <strong>{line.counted_quantity}</strong>}
+                        : <strong>{lineQty(line, line.counted_quantity)}</strong>}
                     </td>
-                    <td>{line.system_now}</td>
+                    <td>{lineQty(line, line.system_now)}</td>
                   </tr>
                 ))}
               </tbody>

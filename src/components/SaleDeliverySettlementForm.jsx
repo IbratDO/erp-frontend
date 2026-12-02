@@ -10,6 +10,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import useAppTranslation from '../hooks/useAppTranslation';
 import useCbuExchangeRate from '../hooks/useCbuExchangeRate';
 import { formatDisplayAmount } from '../utils/currencyFormat';
+import { formatQuantity, lineTotal, normalizeUnit, UNIT_PIECE } from '../utils/quantity';
 import {
   buildPaymentFormDataFromSale,
   deliveryStep2PaymentFromStep1,
@@ -579,6 +580,24 @@ function productLabelFor(line, t) {
  * still-open lines in the group (not just the first), with a per-item accept/decline control
  * at step 1 and a physical-return confirmation banner for declined-pending lines.
  */
+
+/**
+ * The line's total at its price before the courier's step-1 adjustment -- the same half-up rule
+ * the server uses for a fractional quantity (2.5 kg), and exactly price × count for pieces.
+ */
+function priceBeforeTotal(line) {
+  const qty = Number(line.quantity) || 1;
+  return lineTotal(qty, line.delivery_step1_price_before_adjustment, line.sale_currency);
+}
+
+/** "3 pcs" in the page's language for pieces; "2.5 kg" for weighed and measured goods. */
+function lineQuantityText(line, t) {
+  const unit = normalizeUnit(line.product_detail?.unit);
+  return unit === UNIT_PIECE
+    ? t('deliverySettlement.qtyPieces', { count: formatQuantity(line.quantity) })
+    : formatQuantity(line.quantity, unit);
+}
+
 export default function SaleDeliverySettlementForm({
   sale: saleProp,
   onClose,
@@ -1707,7 +1726,7 @@ export default function SaleDeliverySettlementForm({
               }}
             >
               <span style={{ fontSize: '0.9em', color: '#78350f' }}>
-                {t('deliverySettlement.returnPendingItem', { id: line.id, product: productLabelFor(line, t), qty: line.quantity })}
+                {t('deliverySettlement.returnPendingItem', { id: line.id, product: productLabelFor(line, t), qty: lineQuantityText(line, t) })}
               </span>
               {canConfirmReturn ? (
                 <ActionButton type="button" className="btn-status" onClick={() => handleConfirmReturn(line)}>
@@ -1759,7 +1778,7 @@ export default function SaleDeliverySettlementForm({
                         {t('deliverySettlement.step1PriceAdjustedNotice', {
                           product: productLabelFor(line, t),
                           before: formatDisplayAmount(
-                            parseFloat(line.delivery_step1_price_before_adjustment) * (parseFloat(line.quantity) || 1),
+                            priceBeforeTotal(line),
                             line.sale_currency,
                           ),
                           after: formatDisplayAmount(line.total_amount, line.sale_currency),
@@ -1887,7 +1906,7 @@ export default function SaleDeliverySettlementForm({
                         {t('deliverySettlement.step1PriceAdjustedNotice', {
                           product: productLabelFor(line, t),
                           before: formatDisplayAmount(
-                            parseFloat(line.delivery_step1_price_before_adjustment) * (parseFloat(line.quantity) || 1),
+                            priceBeforeTotal(line),
                             line.sale_currency,
                           ),
                           after: formatDisplayAmount(line.total_amount, line.sale_currency),

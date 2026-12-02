@@ -22,6 +22,16 @@ import {
   useProductCategoryTypes,
 } from '../utils/productCategoryTypes';
 import AmountInput from '../components/AmountInput';
+import {
+  allowsDecimal,
+  formatByUnit,
+  formatQuantity,
+  lineTotal,
+  parseQuantity,
+  quantityStep,
+  sumByUnit,
+  UNIT_PIECE,
+} from '../utils/quantity';
 import AccountSelect from '../components/AccountSelect';
 import FilterPanel from '../components/FilterPanel';
 import useCbuExchangeRate from '../hooks/useCbuExchangeRate';
@@ -293,15 +303,21 @@ const Inventory = () => {
   );
 
   const inventoryColumnTotals = useMemo(() => {
-    let quantity = 0;
     let uzsTotal = 0;
     let usdTotal = 0;
     for (const item of filteredInventory) {
-      const q = parseInt(item.quantity, 10) || 0;
-      quantity += q;
+      // `Number`, not `parseInt`: 125.5 kg is 125.5, and `parseInt` would value it as 125.
+      const q = Number(item.quantity) || 0;
       uzsTotal += layerCostUzsNum(item) * q;
       usdTotal += layerCostUsdNum(item) * q;
     }
+    // One total per unit, never one across them: 25 dona and 125.5 kg are not 150.5 of anything.
+    // A pieces-only list has one key, and the footer prints it exactly as before.
+    const quantity = sumByUnit(
+      filteredInventory,
+      (it) => it.product_detail?.unit || UNIT_PIECE,
+      (it) => it.quantity,
+    );
     // What the same stock would sell for -- price x quantity, per currency, the convention the
     // two cost totals above already follow.
     const selling = inventorySellingTotals(filteredInventory);
@@ -330,17 +346,29 @@ const Inventory = () => {
     [t],
   );
 
+  /** The unit of the product a form line names; pieces until one is chosen. */
+  const unitOfLine = useCallback(
+    (line) => products.find((p) => String(p.id) === String(line.product))?.unit || UNIT_PIECE,
+    [products],
+  );
+
+  /** A line's quantity as a number, or 0 while it is not yet a valid one for its unit. */
+  const lineQty = useCallback((line) => {
+    const { value } = parseQuantity(line.quantity, unitOfLine(line));
+    return value == null ? 0 : Number(value);
+  }, [unitOfLine]);
+
   const sellingLineTotalFor = useCallback((line) => {
     const unit = parseFloat(line.selling_price) || 0;
-    const qty = parseInt(line.quantity, 10) || 0;
+    const qty = lineQty(line);
     if (!(unit > 0) || !(qty > 0)) return null;
     const cur = line.selling_price_currency;
     return t('form.sellingLine', {
-      qty,
+      qty: formatQuantity(qty, allowsDecimal(unitOfLine(line)) ? unitOfLine(line) : undefined),
       unit: money(unit, cur),
-      total: money(unit * qty, cur),
+      total: money(lineTotal(qty, unit, cur), cur),
     });
-  }, [money, t]);
+  }, [money, t, lineQty, unitOfLine]);
 
   /**
    * What one line will cost, per currency, and what its soum half is about to be fixed at.
@@ -351,15 +379,17 @@ const Inventory = () => {
   const costTotalsFor = useCallback((line) => {
     const usd = parseFloat(line.unit_supplier_cost_usd) || 0;
     const uzs = parseFloat(line.unit_supplier_cost_uzs) || 0;
-    const qty = parseInt(line.quantity, 10) || 0;
+    const qty = lineQty(line);
     const lines = [];
     for (const [unit, cur] of [[usd, 'USD'], [uzs, 'UZS']]) {
       if (unit > 0 && qty > 0) {
         lines.push(
           t('form.costLine', {
-            qty,
+            qty: formatQuantity(qty, allowsDecimal(unitOfLine(line)) ? unitOfLine(line) : undefined),
             unit: money(unit, cur),
-            total: money(unit * qty, cur),
+            // The figure the till will actually move by: half-up to whole soum for a fractional
+            // quantity, exactly as the server takes it.
+            total: money(lineTotal(qty, unit, cur), cur),
           }),
         );
       }
@@ -369,7 +399,7 @@ const Inventory = () => {
       lines,
       frozenUsd: uzs > 0 && rate > 0 ? (usd + uzs / rate).toFixed(2) : null,
     };
-  }, [cbuRate, money, t]);
+  }, [cbuRate, money, t, lineQty, unitOfLine]);
 
   /**
    * What the whole basket is about to take out of the till.
@@ -382,13 +412,13 @@ const Inventory = () => {
     let usd = 0;
     let uzs = 0;
     for (const line of formLines) {
-      const qty = parseInt(line.quantity, 10) || 0;
+      const qty = lineQty(line);
       if (qty <= 0) continue;
-      usd += (parseFloat(line.unit_supplier_cost_usd) || 0) * qty;
-      uzs += (parseFloat(line.unit_supplier_cost_uzs) || 0) * qty;
+      usd += lineTotal(qty, parseFloat(line.unit_supplier_cost_usd) || 0, 'USD');
+      uzs += lineTotal(qty, parseFloat(line.unit_supplier_cost_uzs) || 0, 'UZS');
     }
     return { usd, uzs };
-  }, [formLines]);
+  }, [formLines, lineQty]);
 
   /**
    * Which account the basket's money leaves from, per currency.
@@ -535,17 +565,20 @@ const Inventory = () => {
     const items = [];
     for (let i = 0; i < filled.length; i += 1) {
       const line = filled[i];
-      const qty = parseInt(line.quantity, 10) || 0;
       const usd = parseFloat(line.unit_supplier_cost_usd) || 0;
       const uzs = parseFloat(line.unit_supplier_cost_uzs) || 0;
       const selling = parseFloat(line.selling_price) || 0;
       // The row number is named in every message: with several lines on screen, "enter a
       // quantity" on its own leaves the buyer hunting for which one.
       const where = t('form.lineNumber', { number: i + 1 });
-      if (qty < 1) {
-        alert(`${where}: ${t('notifications.errQuantity')}`);
+      // In the product's own unit: 125.5 kg is fine, 2.5 pieces and 2.55 kg are refused, never
+      // rounded. The server checks the same rule again.
+      const parsedQty = parseQuantity(line.quantity, unitOfLine(line));
+      if (parsedQty.error) {
+        alert(`${where}: ${t(parsedQty.error, { ns: 'common' })}`);
         return;
       }
+      const qty = parsedQty.value;
       if (!(selling > 0)) {
         alert(`${where}: ${t('notifications.errSellingPrice')}`);
         return;
@@ -816,11 +849,16 @@ const Inventory = () => {
                             <input
                               className="batch-sale-lines__control"
                               type="number"
-                              min="1"
+                              inputMode={allowsDecimal(unitOfLine(line)) ? 'decimal' : 'numeric'}
+                              min={quantityStep(unitOfLine(line))}
+                              step={quantityStep(unitOfLine(line))}
                               value={line.quantity}
                               onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
                               aria-label={t('quantity')}
                             />
+                            {allowsDecimal(unitOfLine(line)) ? (
+                              <small className="form-hint">{t(`units.${unitOfLine(line)}`, { ns: 'common' })}</small>
+                            ) : null}
                           </td>
                           <td>
                             <div className="batch-money-currency">
@@ -1387,7 +1425,13 @@ const Inventory = () => {
                   <td style={{ fontSize: '0.9em', color: '#2c3e50' }} title={sellTip || undefined}>
                     {sellUsd}
                   </td>
-                  <td>{item.quantity}</td>
+                  <td>
+                    {/* "25", never "25.0"; a kg/g/m row says its unit so a column of mixed
+                        stock cannot be read as one kind of thing. */}
+                    {allowsDecimal(item.product_detail?.unit)
+                      ? formatQuantity(item.quantity, item.product_detail.unit)
+                      : formatQuantity(item.quantity)}
+                  </td>
                   <td>
                     <span className={`status-badge ${item.status}`}>
                       {tStatus(item.status, 'inventory')}
@@ -1456,7 +1500,12 @@ const Inventory = () => {
                   ? `$${inventoryColumnTotals.sellingUsdTotal.toFixed(2)}`
                   : '—'}
               </td>
-              <td style={{ fontWeight: 600 }}>{inventoryColumnTotals.quantity.toLocaleString()}</td>
+              <td style={{ fontWeight: 600 }}>
+                {/* Pieces only: the number, exactly as before. Mixed stock: one total per unit. */}
+                {Object.keys(inventoryColumnTotals.quantity).every((u) => u === UNIT_PIECE)
+                  ? (inventoryColumnTotals.quantity[UNIT_PIECE] || 0).toLocaleString()
+                  : formatByUnit(inventoryColumnTotals.quantity)}
+              </td>
               <td colSpan={showActions ? 4 : 3}>—</td>
             </tr>
           </tfoot>

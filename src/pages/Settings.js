@@ -6,9 +6,10 @@ import { useSettings } from '../contexts/SettingsContext';
 import { usePermissions } from '../hooks/usePermissions';
 import ShopSettingsForm from './ShopSettingsForm';
 import ShopFeaturesForm from './ShopFeaturesForm';
+import ShopUnitsForm from './ShopUnitsForm';
 import ShopTimeZoneForm from './ShopTimeZoneForm';
 import ClearBusinessDataCard from '../components/ClearBusinessDataCard';
-import PaymentProviderForm, { CLICK_FIELDS, PAYME_FIELDS } from './PaymentProviderForm';
+import PaymentProviderForm, { CLICK_FIELDS, HUMO_FIELDS, PAYME_FIELDS } from './PaymentProviderForm';
 import useProviderCredentials from '../hooks/useProviderCredentials';
 
 /**
@@ -53,6 +54,13 @@ const Settings = () => {
   // formatters do too, so filling one in on screen would show an Admin a zone that is not what is
   // stored — and the next Save would write it without anybody having chosen it.
   const [savedTimeZone, setSavedTimeZone] = useState(settings?.timezone || '');
+  // Mahsulotlar va o'lchov birliklari. Off unless the row says on: an unread setting offers only
+  // pieces, which is where every shop started.
+  const [savedUnits, setSavedUnits] = useState({
+    kg_enabled: !!settings?.kg_enabled,
+    gram_enabled: !!settings?.gram_enabled,
+    meter_enabled: !!settings?.meter_enabled,
+  });
   // Served with the row rather than written out here, so this page cannot offer a zone the server
   // would refuse.
   const [timeZoneChoices, setTimeZoneChoices] = useState([]);
@@ -65,6 +73,9 @@ const Settings = () => {
   const [savingFeatures, setSavingFeatures] = useState(false);
   const [featuresError, setFeaturesError] = useState('');
   const [featuresSuccess, setFeaturesSuccess] = useState('');
+  const [savingUnits, setSavingUnits] = useState(false);
+  const [unitsError, setUnitsError] = useState('');
+  const [unitsSuccess, setUnitsSuccess] = useState('');
   const [savingTimeZone, setSavingTimeZone] = useState(false);
   const [timeZoneError, setTimeZoneError] = useState('');
   const [timeZoneSuccess, setTimeZoneSuccess] = useState('');
@@ -76,12 +87,18 @@ const Settings = () => {
   // only one of them.
   const click = useProviderCredentials('click');
   const payme = useProviderCredentials('payme');
+  const humo = useProviderCredentials('humo');
 
   const applyRow = useCallback((data) => {
     setSavedName(data?.shop_name || '');
     setSavedNasiya(data?.nasiya_enabled !== false);
     setSavedPosCustomer(data?.pos_customer_required !== false);
     setSavedTimeZone(data?.timezone || '');
+    setSavedUnits({
+      kg_enabled: !!data?.kg_enabled,
+      gram_enabled: !!data?.gram_enabled,
+      meter_enabled: !!data?.meter_enabled,
+    });
     // Guarded: a PATCH answers with the row, and if a future serializer ever stops sending the
     // list, an unguarded assignment would empty the dropdown on save rather than on load.
     if (Array.isArray(data?.timezone_choices)) setTimeZoneChoices(data.timezone_choices);
@@ -174,6 +191,24 @@ const Settings = () => {
     }
   };
 
+  const handleSaveUnits = async (values) => {
+    setUnitsError('');
+    setUnitsSuccess('');
+    setSavingUnits(true);
+    try {
+      const { data } = await api.patch('/settings/', values);
+      applyRow(data);
+      setUnitsSuccess(t('saved'));
+      // The product form reads the enabled units from the shared settings, so it has to hear
+      // about the change without a reload.
+      await refreshSettings();
+    } catch (err) {
+      setUnitsError(errorMessage(err));
+    } finally {
+      setSavingUnits(false);
+    }
+  };
+
   const handleSaveFeatures = async (values) => {
     setFeaturesError('');
     setFeaturesSuccess('');
@@ -210,6 +245,8 @@ const Settings = () => {
     merchantUserId: t(`${prefix}.merchantUserId`),
     cashboxId: t(`${prefix}.cashboxId`),
     cashboxIdHint: t(`${prefix}.cashboxIdHint`),
+    terminalSerial: t(`${prefix}.terminalSerial`, { defaultValue: '' }),
+    terminalSerialHint: t(`${prefix}.terminalSerialHint`, { defaultValue: '' }),
     secretKey: t(`${prefix}.secretKey`),
     secretStored: t(`${prefix}.secretStored`),
     secretMissing: t(`${prefix}.secretMissing`),
@@ -300,6 +337,28 @@ const Settings = () => {
             }}
           />
 
+          <ShopUnitsForm
+            initial={savedUnits}
+            loading={loading}
+            saving={savingUnits}
+            error={unitsError}
+            success={unitsSuccess}
+            onSave={handleSaveUnits}
+            labels={{
+              loading: t('actions.loadingPage', { ns: 'common' }),
+              unitsTitle: t('unitsTitle'),
+              unitsIntro: t('unitsIntro'),
+              unit_piece: t('units.piece'),
+              unit_kg: t('units.kg'),
+              unit_g: t('units.g'),
+              unit_m: t('units.m'),
+              pieceAlwaysOn: t('units.pieceAlwaysOn'),
+              disableHint: t('units.disableHint'),
+              save: t('form.save'),
+              saving: t('form.saving'),
+            }}
+          />
+
           <ShopTimeZoneForm
             initialTimeZone={savedTimeZone}
             choices={timeZoneChoices}
@@ -327,7 +386,7 @@ const Settings = () => {
 
           The heading goes with them. A group title over an empty grid reads as a card that failed
           to load, which is the one thing this page must not imply about payment credentials. */}
-      {click.row || payme.row ? (
+      {click.row || payme.row || humo.row ? (
         <section className="settings-group">
           <h2 className="settings-group__title">{t('groups.payments')}</h2>
           <div className="settings-group__cards">
@@ -366,6 +425,25 @@ const Settings = () => {
                 onCheck={checkProvider(payme)}
                 onClearSecret={clearProvider(payme, 'payme')}
                 labels={providerLabels('payme')}
+              />
+            ) : null}
+
+            {humo.row ? (
+              <PaymentProviderForm
+                provider="humo"
+                fields={HUMO_FIELDS}
+                initial={humo.row}
+                loading={humo.loading}
+                saving={humo.saving}
+                checking={humo.checking}
+                clearing={humo.clearing}
+                error={humo.error}
+                success={humo.success}
+                checkResult={humo.check}
+                onSave={saveProvider(humo)}
+                onCheck={checkProvider(humo)}
+                onClearSecret={clearProvider(humo, 'humo')}
+                labels={providerLabels('humo')}
               />
             ) : null}
           </div>

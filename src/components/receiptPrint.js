@@ -1,5 +1,6 @@
 import { renderCode128Svg } from './labelPrint';
 import { zonedParts, zonedStartOfDay } from '../utils/appTimeZone';
+import { formatQuantity, normalizeUnit, UNIT_PIECE } from '../utils/quantity';
 
 /**
  * The 80×300mm chek handed to a customer.
@@ -147,6 +148,9 @@ function itemMarkup(item, currency, labels) {
   const name = [item.brand, item.model].filter(Boolean).join(' | ');
   const attrs = [item.size, item.color].filter(Boolean).join(' · ');
   const qty = Number(item.quantity) || 0;
+  // A weighed or measured line says its unit -- "2.5 kg × 14 000". Pieces print the bare count
+  // exactly as every chek before units did.
+  const qtyText = quantityText(qty, item.unit);
   const unit = formatReceiptMoney(item.unit_price, currency);
   const total = item.is_giveaway
     ? labels.giveaway
@@ -157,7 +161,7 @@ function itemMarkup(item, currency, labels) {
       <div class="receipt__name">${esc(name)}</div>
       ${attrs ? `<div class="receipt__attrs">${esc(attrs)}</div>` : ''}
       <div class="receipt__line">
-        <span>${qty} × ${esc(unit)}</span>
+        <span>${esc(qtyText)} × ${esc(unit)}</span>
         <span>${esc(total)}</span>
       </div>
       ${note ? `<div class="receipt__returned">${esc(note)}</div>` : ''}
@@ -179,13 +183,17 @@ function itemMarkup(item, currency, labels) {
  * and `labels` is built once for the whole receipt. Same `{{n}}` placeholder idiom the searchable
  * selects use for their free-text label.
  */
+function quantityText(qty, unit) {
+  return !unit || normalizeUnit(unit) === UNIT_PIECE ? formatQuantity(qty) : formatQuantity(qty, unit);
+}
+
 function returnedNote(item, soldQty, labels) {
   const returned = Number(item.returned_quantity) || 0;
   if (returned <= 0) return '';
   const pending = Number(item.refund_pending_quantity) || 0;
   const partial = returned < soldQty;
   const base = partial && labels.returnedPartial
-    ? String(labels.returnedPartial).replace(/\{\{n\}\}/g, String(returned))
+    ? String(labels.returnedPartial).replace(/\{\{n\}\}/g, quantityText(returned, item.unit))
     : labels.returned;
   if (pending > 0 && labels.refundPending) {
     return `${base} (${labels.refundPending})`;

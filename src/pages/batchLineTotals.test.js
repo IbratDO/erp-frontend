@@ -97,7 +97,7 @@ describe('rows that are not yet a sale', () => {
 describe('an empty basket', () => {
   it.each([[[]], [null], [undefined]])('totals to nothing for %j', (lines) => {
     expect(batchLineTotals(lines)).toEqual({
-      quantity: 0, amount: 0, discount: 0, filledLines: 0,
+      quantity: 0, quantitiesByUnit: {}, amount: 0, discount: 0, filledLines: 0,
     });
   });
 
@@ -118,6 +118,8 @@ describe('a realistic basket', () => {
     ];
     expect(batchLineTotals(lines)).toEqual({
       quantity: 3,
+      // Measurement units (2026-12-01): one total per unit beside the pieces figure.
+      quantitiesByUnit: { piece: 3 },
       amount: 4550000,      // 2 × 1 800 000 + 950 000
       discount: 200000,     // 2 × 100 000
       filledLines: 2,

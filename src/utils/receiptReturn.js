@@ -1,4 +1,5 @@
 import { looksLikeLayerCode, normalizeScan } from './layerBarcode';
+import { subtractQuantities } from './quantity';
 
 /**
  * Scanning a customer's receipt at the returns counter.
@@ -72,10 +73,11 @@ export function purchaseLines(sales, code, returnedBySaleId) {
     .slice()
     .sort((a, b) => (a.id || 0) - (b.id || 0))
     .map((sale) => {
-      const bought = parseInt(sale.quantity, 10) || 0;
+      // Exact: 2.5 kg bought, 0.3 returned, leaves 2.2 -- `parseInt` would have said 2 and 1.7.
+      const bought = Number(sale.quantity) || 0;
       const returned = Number(returnedBySaleId?.get?.(sale.id) ?? returnedBySaleId?.[sale.id] ?? 0)
         || 0;
-      const remaining = Math.max(0, bought - returned);
+      const remaining = Math.max(0, subtractQuantities(bought, returned));
       return {
         sale,
         bought,

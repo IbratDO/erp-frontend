@@ -12,7 +12,6 @@ export const charge = (api, {
   otpData, amountUzs, idempotencyKey, saleId, saleGroupId, provider = 'click',
 }) => {
   const body = {
-    otp_data: otpData,
     amount_uzs: String(amountUzs),
     // **Which provider is being charged.** Omitted once, and the server's default sent a scanned
     // Payme QR to Click. The window said Payme, the request said nothing, and the row came back
@@ -22,6 +21,9 @@ export const charge = (api, {
     // retry would become a second charge.
     idempotency_key: idempotencyKey,
   };
+  // A terminal charge has no code: the customer taps a card. Omitted rather than sent empty, so the
+  // request says plainly that nothing was scanned.
+  if (otpData) body.otp_data = otpData;
   // Attached before the provider is called, so a charge whose reply is lost is still findable from
   // the sale it was taken for.
   if (saleGroupId) body.sale_group = saleGroupId;
@@ -74,6 +76,18 @@ export const resolve = (api, ref, providerPaymentId) =>
 export const declareNoRecord = (api, ref, reason) =>
   api.post(`/gateway-payments/${ref}/no-record/`, { reason: String(reason || '').trim() });
 
-const gatewayPayApi = { charge, refresh, forSale, reverse, resolve, declareNoRecord };
+/**
+ * Ask the terminal to stop a card payment still in progress.
+ *
+ * **Asks; does not decide.** The customer can finish paying while the request travels, so the till
+ * keeps polling afterwards: the next answer says cancelled or paid. Nothing here may treat the
+ * payment as stopped.
+ */
+export const cancel = (api, ref) =>
+  api.post(`/gateway-payments/${ref}/cancel/`, {});
+
+const gatewayPayApi = {
+  charge, refresh, forSale, reverse, resolve, declareNoRecord, cancel,
+};
 
 export default gatewayPayApi;

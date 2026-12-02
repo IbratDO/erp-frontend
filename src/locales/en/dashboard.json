@@ -109,7 +109,13 @@
     "salesIncome": "Income from sales",
     "salesIncomeHint": "Money that came in from sales, read from the ledger: payment on a sale, an advance on an order, and bank transfers. Change handed back, a returned advance and a refunded return are taken off. So'm converted at the rate of the day it moved.",
     "inventoryValue": "Value of stock on hand",
-    "inventoryValueHint": "What the shelf was worth at the end of each period, valued the same way the balance sheet values it. The current period is not shown — it has not finished yet."
+    "inventoryValueHint": "What the shelf was worth at the end of each period, valued the same way the balance sheet values it. The current period is not shown — it has not finished yet.",
+    "marketingPerSale": "Marketing spend per sale",
+    "salesCount": "Sales:",
+    "perSale": "Per sale:",
+    "marketingRatio": "Share of revenue:",
+    "usdPerSale": "USD per sale",
+    "quantityUnit": "Quantities in"
   },
   "onDemandSeriesInProcess": "In process",
   "onDemandSeriesCancelled": "Cancelled",

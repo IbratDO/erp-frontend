@@ -20,8 +20,12 @@ export const METHODS = ['cash', 'click', 'payme', 'humo', 'uzcard'];
 /**
  * The ones that actually work.
  *
- * `humo` and `uzcard` are shown so staff know they are coming and disabled so nobody waits for one
- * to work. The backend refuses them too — a greyed button is a courtesy, not a control.
+ * `uzcard` is shown so staff know it is coming and disabled so nobody waits for it to work. The
+ * backend refuses it too — a greyed button is a courtesy, not a control. Rahmat runs Uzcard through a
+ * separate plugin with its own integration, and until that is documented there is nothing to call.
+ *
+ * `humo` joined on 2026-11-30: a card on the Rahmat payment terminal. Gated, like Payme, behind the
+ * shop's Humo switch in Sozlamalar and `gateway.charge`.
  *
  * Payme joined this list when its adapter landed. It is still gated twice behind that: the shop's
  * Payme switch in Sozlamalar, and `gateway.charge`. A live button here is not a live provider.
@@ -30,7 +34,16 @@ export const METHODS = ['cash', 'click', 'payme', 'humo', 'uzcard'];
  * here changed a constant nothing consulted — the column stayed greyed and a test asserting Payme
  * was live passed anyway. One list, imported.
  */
-export const LIVE_METHODS = ['cash', 'cash_usd', 'click', 'payme'];
+export const LIVE_METHODS = ['cash', 'cash_usd', 'click', 'payme', 'humo'];
+
+/**
+ * The methods a provider settles — everything entered except cash.
+ *
+ * Each is checked against **its own** provider's answer. The check used to compare the Click box
+ * with money taken across every provider, so a Payme box was never checked at all, and Click money
+ * would have satisfied a Humo box.
+ */
+export const PROVIDER_METHODS = ['click', 'payme', 'humo', 'uzcard'];
 
 /**
  * The columns the till shows, in order.
@@ -112,15 +125,17 @@ export const parseGrouped = (text) => String(text ?? '')
  * evidence, and that difference is the point:
  *
  * * **cash** is confirmed by a person — they looked in the drawer and pressed the button;
- * * **Click** is confirmed by Click. What the cashier *intended* to put on Click counts for
- *   nothing; `clickTakenUzs` is money the provider says it took.
+ * * **Click, Payme, Humo** are each confirmed by that provider. What the cashier *intended* to put
+ *   on one counts for nothing; `takenByMethod[method]` is money that provider says it took.
+ *
+ * `clickTakenUzs` is the older single figure, read as Click's when `takenByMethod` is not given.
  *
  * A sale with no soum on it at all — paid entirely in dollars — is ready immediately, because
  * there is nothing here to collect.
  */
 export const methodsSettled = ({
   uzsPosted = 0, amounts = {}, cashConfirmed = false, clickTakenUzs = 0,
-  usdPosted = 0, usdCashConfirmed = false,
+  usdPosted = 0, usdCashConfirmed = false, takenByMethod = null,
 } = {}) => {
   const missing = [];
   if (overAllocated(uzsPosted, amounts)) missing.push('over');
@@ -134,8 +149,11 @@ export const methodsSettled = ({
   if (toAmount(usdPosted) > 0 && !usdCashConfirmed) missing.push('cash_usd');
 
   // A soum of slack: the amount is entered in whole soum and the provider reports decimals.
-  const clickWanted = toAmount(amounts.click);
-  if (clickWanted > 0 && toAmount(clickTakenUzs) + 1 < clickWanted) missing.push('click');
+  const taken = takenByMethod || { click: clickTakenUzs };
+  PROVIDER_METHODS.forEach((method) => {
+    const wanted = toAmount(amounts[method]);
+    if (wanted > 0 && toAmount(taken[method]) + 1 < wanted) missing.push(method);
+  });
 
   return { ready: missing.length === 0, missing };
 };

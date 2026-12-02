@@ -44,6 +44,18 @@ export const needsHandResolution = (payment) => (
   && !String(payment?.provider_payment_id || '').trim()
 );
 
+/**
+ * A terminal payment still on the terminal: queued, or the customer at the keypad.
+ *
+ * Narrower than `isPending` on purpose. `unknown` is pending -- it blocks Yakunlash -- but it is
+ * not *waiting*: the terminal has answered, unclearly. Telling the cashier to put the card on the
+ * terminal then would invite a second tap on a card that may already have paid.
+ */
+export const isOnTerminal = (payment) => {
+  const status = payment?.status;
+  return status === 'created' || status === 'sending';
+};
+
 /** Soum this charge can still give a sale. */
 export const unapplied = (payment) => {
   const value = parseFloat(payment?.unapplied_uzs);
@@ -53,6 +65,41 @@ export const unapplied = (payment) => {
 /** Soum the shop is holding across every usable charge. */
 export const totalUsable = (payments = []) =>
   payments.filter(isUsable).reduce((sum, p) => sum + unapplied(p), 0);
+
+/**
+ * Soum held per provider, `{ click: 1000, humo: 500 }`.
+ *
+ * Each box at the till is settled by its own provider's money. A single total let Click money tick
+ * the Payme and Humo boxes as well, and left a Payme box with nothing behind it unnoticed.
+ */
+export const usableByProvider = (payments = []) => payments
+  .filter(isUsable)
+  .reduce((acc, p) => {
+    const provider = p.provider || 'click';
+    return { ...acc, [provider]: (acc[provider] || 0) + unapplied(p) };
+  }, {});
+
+/**
+ * Providers taken on a payment terminal rather than by scanning the customer's phone.
+ *
+ * Mirrors the server's `SCANS_QR` from the other side. Their charge returns at once *in flight* and
+ * is settled by polling, so the till shows a waiting screen with a cancel button instead of a scan box.
+ */
+export const TERMINAL_PROVIDERS = ['humo'];
+
+export const isTerminalProvider = (provider) => TERMINAL_PROVIDERS.includes(provider);
+
+/**
+ * "9860 •••• 4233" from a masked card number, or '' when there is none.
+ *
+ * Only the last four are shown beside the network's first four — what a receipt prints, and enough
+ * for a customer to recognise their card.
+ */
+export const cardLine = (payment) => {
+  const digits = String(payment?.card_pan || '').replace(/[^0-9*]/g, '');
+  if (digits.length < 10) return '';
+  return `${digits.slice(0, 4)} •••• ${digits.slice(-4)}`;
+};
 
 /** The references a completion should send. */
 export const usableRefs = (payments = []) =>
@@ -201,6 +248,29 @@ export const FAILURE_MESSAGE_KEYS = {
   '-8': 'gateway.failRequest',
   // Ours, not Click's: a charge closed by hand because the cabinet had no record of it.
   no_record: 'gateway.failNoRecord',
+  // The terminal's outcomes that it did not put into words itself. Its own declines arrive with its
+  // own Uzbek and Russian text and are shown as they are -- those codes are stored as `T116` etc.,
+  // a namespace of their own, so they can never pick up one of Click's sentences above.
+  terminal_expired: 'gateway.failTerminalExpired',
+  terminal_cancelled: 'gateway.failTerminalCancelled',
+  terminal_not_collected: 'gateway.failTerminalNotCollected',
+  terminal_rejected: 'gateway.failTerminalRejected',
+  terminal_unreadable: 'gateway.failTerminalUnclear',
+  terminal_disagree: 'gateway.failTerminalUnclear',
+};
+
+/**
+ * The payment as the till should read it in this language.
+ *
+ * The terminal answers in Uzbek and Russian. `failure_message` holds the Uzbek; a Russian till
+ * shows `failure_message_ru` instead — the terminal's own words either way, never our translation
+ * of them.
+ */
+export const inLanguage = (payment, language) => {
+  if (language === 'ru' && payment?.failure_message_ru) {
+    return { ...payment, failure_message: payment.failure_message_ru };
+  }
+  return payment;
 };
 
 /** The translation key for this charge's failure, or '' when we have nothing better than Click. */

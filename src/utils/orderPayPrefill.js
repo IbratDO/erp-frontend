@@ -33,7 +33,7 @@ export function prefillPayOrderFromSupplier(order) {
       usd_card: '',
     };
   }
-  const qty = parseInt(order.ordered_quantity, 10) || 0;
+  const qty = (Number(order.ordered_quantity) || 0);
   const pu = numOrZero(order.cost_per_unit);
   const fromUnit = qty > 0 && pu > 0 ? qty * pu : 0;
   if (fromUnit > 0) {
@@ -85,11 +85,12 @@ export function prefillPayOrderFromSupplier(order) {
  */
 function receivedRatio(order) {
   if (order?.shortfall_status !== 'pending') return 1;
-  const ordered = parseInt(order?.ordered_quantity, 10) || 0;
+  const ordered = (Number(order?.ordered_quantity) || 0);
   const received = order?.received_quantity;
   if (!ordered || received === null || received === undefined) return 1;
-  const receivedNum = parseInt(received, 10);
-  if (!Number.isInteger(receivedNum) || receivedNum >= ordered) return 1;
+  // `Number`: 98.2 of 100.5 kg arrived, so pay for 98.2/100.5 -- not 98/100.
+  const receivedNum = Number(received);
+  if (!Number.isFinite(receivedNum) || receivedNum >= ordered) return 1;
   return receivedNum / ordered;
 }
 
@@ -141,7 +142,7 @@ export function prefillPayOrderFromSelling(order) {
       usd_card: usdCard ? String(usdCard) : '',
     };
   }
-  const qty = parseInt(order.ordered_quantity, 10) || 0;
+  const qty = (Number(order.ordered_quantity) || 0);
   const spu = parseFloat(order.selling_price) || 0;
   const legacyUsdTotal = qty * spu;
   return {

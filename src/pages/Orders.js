@@ -1,3 +1,13 @@
+import {
+  allowsDecimal,
+  formatQuantity,
+  parseQuantity,
+  positiveQuantity,
+  QUANTITY_ERRORS,
+  quantityStep,
+  subtractQuantities,
+  UNIT_PIECE,
+} from '../utils/quantity';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import api from '../utils/api';
 import apiGetAll from '../utils/fetchAllPages';
@@ -82,13 +92,16 @@ const SHORTFALL_BADGE_COLORS = {
  * Quantity cell: plain count normally, "received / ordered" plus a badge when a delivery
  * came up short, so an under-delivered line is obvious without opening anything.
  */
-function renderQuantityCell(ordered, received, shortfallStatus, t) {
-  const orderedNum = parseInt(ordered, 10) || 0;
-  const receivedNum = received === null || received === undefined ? null : parseInt(received, 10);
+function renderQuantityCell(ordered, received, shortfallStatus, t, unit) {
+  // `Number`, never `parseInt`: 98.2 of 100.5 kg must not read as 98 of 100.
+  const orderedNum = Number(ordered) || 0;
+  const receivedNum = received === null || received === undefined ? null : Number(received);
+  // A kg/g/m figure says its unit; a piece count reads exactly as it always did.
+  const show = (n) => (allowsDecimal(unit) ? formatQuantity(n, unit) : formatQuantity(n));
   if (receivedNum === null || receivedNum === orderedNum) {
-    return <>{orderedNum}</>;
+    return <>{show(orderedNum)}</>;
   }
-  const missing = orderedNum - receivedNum;
+  const missing = Number(formatQuantity(subtractQuantities(orderedNum, receivedNum)));
   const color = SHORTFALL_BADGE_COLORS[shortfallStatus] || SHORTFALL_BADGE_COLORS.pending;
   const titleKey = {
     pending: 'batch.shortfallPending',
@@ -97,8 +110,8 @@ function renderQuantityCell(ordered, received, shortfallStatus, t) {
   }[shortfallStatus] || 'batch.shortfallPending';
   return (
     <span title={t(titleKey, { ns: 'orders', count: missing })}>
-      <strong>{receivedNum}</strong>
-      <span style={{ color: '#999' }}> / {orderedNum}</span>
+      <strong>{show(receivedNum)}</strong>
+      <span style={{ color: '#999' }}> / {show(orderedNum)}</span>
       <span
         style={{
           marginLeft: '6px',
@@ -250,7 +263,7 @@ function formatOrderDueAmount(order, t) {
 }
 
 function orderDueUnitDetail(order, t) {
-  const qi = parseInt(order?.ordered_quantity, 10) || 0;
+  const qi = (Number(order?.ordered_quantity) || 0);
   if (qi <= 0) return '';
   const { uzs, usd } = plannedSupplierPaymentTotals(order);
   if (uzs > 0) {
@@ -363,7 +376,7 @@ function formatEshopDisplay(eshop, t) {
 }
 
 function orderSellingUsdPerUnitForSort(order) {
-  const qi = parseInt(order.ordered_quantity, 10) || 0;
+  const qi = (Number(order.ordered_quantity) || 0);
   const ud = numOrZero(order.selling_usd_cash) + numOrZero(order.selling_usd_card);
   if (qi > 0 && ud > 0) return ud / qi;
   const legacyPu = parseFloat(order.selling_price);
@@ -376,7 +389,7 @@ function orderSellingUsdPerUnitForSort(order) {
 }
 
 function orderCostPerUnitForSort(order) {
-  const qi = parseInt(order.ordered_quantity, 10) || 1;
+  const qi = (Number(order.ordered_quantity) || 1);
   const uzs = numOrZero(order.supplier_cost_uzs_cash) + numOrZero(order.supplier_cost_uzs_card);
   const usdTot = parseFloat(order.cost_total) || 0;
   const usdPu = parseFloat(order.cost_per_unit) || 0;
@@ -400,16 +413,16 @@ const ORDER_SORT_ACCESSORS = {
   eshop: (o) => String(o.eshop ?? '').toLowerCase(),
   order_type: (o) => String(o.order_type ?? '').toLowerCase(),
   customer: (o) => String(o.customer_detail?.name ?? '').toLowerCase(),
-  qty: (o) => parseInt(o.ordered_quantity, 10) || 0,
+  qty: (o) => (Number(o.ordered_quantity) || 0),
   weight: (o) => parseFloat(o.weight) || 0,
   selling_price_unit: (o) => orderSellingUsdPerUnitForSort(o),
   selling_price_unit_uzs: (o) => {
-    const qi = Math.max(parseInt(o.ordered_quantity, 10) || 1, 1);
+    const qi = positiveQuantity(o.ordered_quantity);
     return (numOrZero(o.selling_uzs_cash) + numOrZero(o.selling_uzs_card)) / qi;
   },
   cost_per_unit: (o) => orderCostPerUnitForSort(o),
   cost_per_unit_uzs: (o) => {
-    const qi = Math.max(parseInt(o.ordered_quantity, 10) || 1, 1);
+    const qi = positiveQuantity(o.ordered_quantity);
     return (numOrZero(o.supplier_cost_uzs_cash) + numOrZero(o.supplier_cost_uzs_card)) / qi;
   },
   total_cost: (o) => parseFloat(o.cost_total) || 0,
@@ -1107,7 +1120,7 @@ const Orders = () => {
     let qtyUsdSelling = 0;
     let sumUsdPlannedSelling = 0;
     for (const o of list) {
-      const qi = parseInt(o.ordered_quantity, 10) || 0;
+      const qi = (Number(o.ordered_quantity) || 0);
       quantity += qi;
       weight += parseFloat(o.weight) || 0;
       costTotal += parseFloat(o.cost_total) || 0;
@@ -1208,9 +1221,17 @@ const Orders = () => {
       }
     }
     for (const l of withProduct) {
-      const qty = parseInt(l.ordered_quantity, 10) || 0;
-      if (qty < 1) {
-        showNotification(t('notifications.selectProductQty'), 'error');
+      // In the product's own unit: 100.5 kg is an order, 2.5 pieces is a typing mistake. Refused,
+      // never rounded; the server checks the same rule again.
+      const unit = products.find((p) => String(p.id) === String(l.product))?.unit;
+      const parsedQty = parseQuantity(l.ordered_quantity, unit);
+      if (parsedQty.error) {
+        showNotification(
+          parsedQty.error === QUANTITY_ERRORS.notANumber || parsedQty.error === QUANTITY_ERRORS.zero
+            ? t('notifications.selectProductQty')
+            : t(parsedQty.error, { ns: 'common' }),
+          'error',
+        );
         return;
       }
       // Neither price is a commitment at this point. Selling price is a plan — plenty of
@@ -1288,7 +1309,7 @@ const Orders = () => {
       : [];
 
     const items = withProduct.map((l, idx) => {
-      const qty = parseInt(l.ordered_quantity, 10) || 0;
+      const qty = (Number(l.ordered_quantity) || 0);
       const sellingUsd = parseFloat(l.selling_usd_per_unit) || 0;
       const sellingUzs = parseFloat(l.selling_uzs_per_unit) || 0;
       const costUsd = parseFloat(l.cost_usd_per_unit) || 0;
@@ -1389,7 +1410,7 @@ const Orders = () => {
    * because that is what the money bought.
    */
   const orderSupplierUnitCost = (order) => {
-    const ordered = parseInt(order.ordered_quantity, 10) || 0;
+    const ordered = (Number(order.ordered_quantity) || 0);
     if (ordered <= 0) return { usd: 0, uzs: 0 };
     if (order.order_is_paid) {
       return {
@@ -1411,8 +1432,10 @@ const Orders = () => {
   const buildReceiveLine = (order) => ({
     orderId: order.id,
     label: `#${order.id} ${order.product_detail?.brand || ''} ${order.product_detail?.model || ''}`.trim(),
-    ordered: parseInt(order.ordered_quantity, 10) || 0,
-    received: String(parseInt(order.ordered_quantity, 10) || 0),
+    ordered: (Number(order.ordered_quantity) || 0),
+    received: String((Number(order.ordered_quantity) || 0)),
+    // Decides whether 98.2 is a valid count and how the box steps.
+    unit: order.product_detail?.unit || UNIT_PIECE,
     unitCost: orderSupplierUnitCost(order),
     // Nothing has been handed over yet on an unpaid order, so there is nothing to refund —
     // the missing units simply come off the bill instead.
@@ -1431,8 +1454,8 @@ const Orders = () => {
    */
   const withRefundAutofill = (line) => {
     if (line.refundTouched || !line.refunded) return line;
-    const received = parseInt(line.received, 10);
-    const missing = Number.isInteger(received) ? line.ordered - received : 0;
+    const { value } = parseQuantity(line.received, line.unit, { allowZero: true });
+    const missing = value == null ? 0 : subtractQuantities(line.ordered, Number(value));
     if (missing <= 0) return line;
     const usd = round2((line.unitCost?.usd || 0) * missing);
     const uzs = round2((line.unitCost?.uzs || 0) * missing);
@@ -1564,7 +1587,9 @@ const Orders = () => {
 
   /** Shortfall fields for one line, or {} when everything arrived. */
   const receiveLinePayload = (line) => {
-    const received = parseInt(line.received, 10);
+    // Exact, in the line's unit -- never truncated. The submit check below has refused anything
+    // not valid for the unit, so `value` is always set here.
+    const received = Number(parseQuantity(line.received, line.unit, { allowZero: true }).value);
     const payload = { received_quantity: received };
     if (received < line.ordered && line.refunded) {
       payload.shortfall_refunded = true;
@@ -1577,11 +1602,20 @@ const Orders = () => {
   const handleReceiveSubmit = async (e) => {
     e.preventDefault();
     for (const line of receiveData.lines) {
-      const received = parseInt(line.received, 10);
-      if (!Number.isInteger(received) || received < 0 || received > line.ordered) {
-        showNotification(t('batch.errReceivedQty', { ns: 'orders' }), 'error');
+      // In the product's own unit; zero is an answer (nothing arrived); never more than ordered.
+      const parsedReceived = parseQuantity(line.received, line.unit, {
+        allowZero: true, maximum: line.ordered,
+      });
+      if (parsedReceived.error) {
+        showNotification(
+          parsedReceived.error === QUANTITY_ERRORS.notEnough
+            ? t('batch.errReceivedQty', { ns: 'orders' })
+            : t(parsedReceived.error, { ns: 'common' }),
+          'error',
+        );
         return;
       }
+      const received = Number(parsedReceived.value);
       // A ticked refund box with no amount would silently close the shortfall for nothing.
       if (received < line.ordered && line.refunded) {
         const uzs = parseFloat(line.refundUzs) || 0;
@@ -1628,7 +1662,7 @@ const Orders = () => {
   };
 
   const handleReceiveRemaining = async (order) => {
-    const outstanding = parseInt(order.shortfall_quantity, 10) || 0;
+    const outstanding = (Number(order.shortfall_quantity) || 0);
     if (!window.confirm(t('confirm.receiveRemaining', { id: order.id, count: outstanding }))) return;
     try {
       await api.post(`/orders/${order.id}/receive_remaining/`, { quantity: outstanding });
@@ -1665,7 +1699,7 @@ const Orders = () => {
     if (resolution === 'refunded') {
       // Default to what the missing units cost; the backend recomputes if left blank.
       const perUnit = parseFloat(order.cost_per_unit) || 0;
-      const amount = (perUnit * (parseInt(order.shortfall_quantity, 10) || 0)).toFixed(2);
+      const amount = (perUnit * ((Number(order.shortfall_quantity) || 0))).toFixed(2);
       if (!window.confirm(t('confirm.markRefunded', { id: order.id, amount: `$${amount}` }))) return;
       body.usd = amount;
     } else if (!window.confirm(t('confirm.writeOff', { id: order.id }))) {
@@ -2640,6 +2674,7 @@ const Orders = () => {
             order.received_quantity,
             order.shortfall_status,
             t,
+            order.product_detail?.unit,
           ),
         )}
         {showCargo
@@ -2899,6 +2934,7 @@ const Orders = () => {
             order.received_quantity,
             order.shortfall_status,
             t,
+            order.product_detail?.unit,
           )}
         </td>
         )}
@@ -3549,6 +3585,7 @@ const Orders = () => {
                           line.received_quantity,
                           line.shortfall_status,
                           t,
+                          line.product_detail?.unit,
                         )}
                       </td>
                       <td className="batch-sale-lines__td--num">
@@ -3666,8 +3703,10 @@ const Orders = () => {
                 </thead>
                 <tbody>
                   {receiveData.lines.map((line) => {
-                    const received = parseInt(line.received, 10);
-                    const isShort = Number.isInteger(received) && received < line.ordered;
+                    const received = Number(
+                      parseQuantity(line.received, line.unit, { allowZero: true }).value,
+                    );
+                    const isShort = Number.isFinite(received) && received < line.ordered;
                     return (
                       <tr key={line.orderId}>
                         <td>{line.label}</td>
@@ -3676,7 +3715,8 @@ const Orders = () => {
                           <input
                             className="batch-sale-lines__control"
                             type="number"
-                            step="1"
+                            step={quantityStep(line.unit)}
+                            inputMode={allowsDecimal(line.unit) ? 'decimal' : 'numeric'}
                             min="0"
                             max={line.ordered}
                             required
@@ -3793,6 +3833,7 @@ const Orders = () => {
                           line.received_quantity,
                           line.shortfall_status,
                           t,
+                          line.product_detail?.unit,
                         )}
                       </td>
                       <td className="batch-sale-lines__td--num">
@@ -4115,7 +4156,8 @@ const Orders = () => {
                             <input
                               className="batch-sale-lines__control"
                               type="number"
-                              min="1"
+                              min={quantityStep(products.find((p) => String(p.id) === String(line.product))?.unit)}
+                              step={quantityStep(products.find((p) => String(p.id) === String(line.product))?.unit)}
                               value={line.ordered_quantity ?? ''}
                               onChange={(e) => updateBatchLine(line.key, 'ordered_quantity', e.target.value)}
                               aria-label={t('batch.qty', { ns: 'orders' })}
@@ -4834,12 +4876,16 @@ const Orders = () => {
                       )}
                       {showCol('qty') && (
                       <td>
-                        {renderQuantityCell(
-                          agg.quantity,
-                          agg.hasShortfall ? agg.receivedQuantity : null,
-                          'pending',
-                          t,
-                        )}
+                        {agg.quantity == null
+                          // Units differ across the basket: one total per unit, no shortfall maths.
+                          ? agg.quantityLabel
+                          : renderQuantityCell(
+                            agg.quantity,
+                            agg.hasShortfall ? agg.receivedQuantity : null,
+                            'pending',
+                            t,
+                            agg.quantityUnit,
+                          )}
                       </td>
                       )}
                       {/* Whole-shipment weight; each line's own weight shows when expanded. */}

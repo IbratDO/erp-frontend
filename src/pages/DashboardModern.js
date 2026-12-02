@@ -25,6 +25,8 @@ import {
   EMPTY_CROSS_FILTER,
   filterFacts,
   toggleCrossFilter,
+  factsInUnit,
+  unitsInFacts,
 } from '../utils/dashboardAnalytics';
 import {
   CategoryTopSlotsChart,
@@ -211,6 +213,9 @@ const DashboardModern = () => {
   const [error, setError] = useState(null);
   const [year, setYear] = useState(appZoneYear());
   const [month, setMonth] = useState('');
+  // The unit every quantity chart counts in. Pieces unless the data holds other units and somebody
+  // picks one -- 25 phones and 125.5 kg of sugar are never one bar (spec §15.4).
+  const [quantityUnit, setQuantityUnit] = useState('piece');
   const [crossFilter, setCrossFilter] = useState(EMPTY_CROSS_FILTER);
   const [activeTab, setActiveTab] = useState(TAB_OVERALL);
   const [cbuRate, setCbuRate] = useState(null);
@@ -281,6 +286,7 @@ const DashboardModern = () => {
     marketingCustomerGranularity,
     inventoryValueGranularity,
     salesIncomeGranularity,
+    quantityUnit,
     enabled: canViewMarketing,
     marketingOnly: mgmtMarketingOnly,
     errorMessage: t('mgmt.loadError', { ns: 'dashboard' }),
@@ -288,23 +294,33 @@ const DashboardModern = () => {
 
   const monthNum = month ? parseInt(month, 10) : null;
 
+  // A fact in another unit keeps its money and its place in every count; only its units drop out.
   const filteredFacts = useMemo(() => {
     if (!analytics?.facts) return [];
-    return filterFacts(analytics.facts, {
+    return factsInUnit(filterFacts(analytics.facts, {
       year: analytics.year,
       month: monthNum,
       crossFilter,
-    });
-  }, [analytics, monthNum, crossFilter]);
+    }), quantityUnit);
+  }, [analytics, monthNum, crossFilter, quantityUnit]);
 
   const filteredReturnFacts = useMemo(() => {
     if (!analytics?.return_facts) return [];
-    return filterReturnFacts(analytics.return_facts, {
+    return factsInUnit(filterReturnFacts(analytics.return_facts, {
       year: analytics.year,
       month: monthNum,
       crossFilter,
-    });
-  }, [analytics, monthNum, crossFilter]);
+    }), quantityUnit);
+  }, [analytics, monthNum, crossFilter, quantityUnit]);
+
+  // The units the page's data holds. One entry -- every pieces-only shop -- means no selector.
+  const availableUnits = useMemo(() => {
+    const seen = new Set([
+      ...unitsInFacts(analytics?.facts, analytics?.return_facts, analytics?.on_demand_order_facts),
+      ...(mgmtData?.quantity_units || []),
+    ]);
+    return ['piece', 'kg', 'g', 'm'].filter((u) => seen.has(u));
+  }, [analytics, mgmtData]);
 
   const monthlyUsers = useMemo(
     () => buildNetMonthlyStacked(filteredFacts, filteredReturnFacts, 'salesman_name'),
@@ -381,12 +397,12 @@ const DashboardModern = () => {
   /** Monthly bars, deliberately unfiltered by Oy — the chart's whole job is to show the
    *  months side by side. */
   const onDemandMonthly = useMemo(
-    () => buildOnDemandMonthly(analytics?.on_demand_order_facts, {
+    () => buildOnDemandMonthly(factsInUnit(analytics?.on_demand_order_facts, quantityUnit), {
       sold: td('onDemandSeriesSold'),
       inProcess: td('onDemandSeriesInProcess'),
       cancelled: td('onDemandSeriesCancelled'),
     }),
-    [analytics, td],
+    [analytics, td, quantityUnit],
   );
 
   const cbuRateLine = useMemo(() => {
@@ -482,6 +498,17 @@ const DashboardModern = () => {
               ))}
             </select>
           </label>
+          {/* Shown only when there is a choice: a pieces-only shop's dashboard is unchanged. */}
+          {availableUnits.length > 1 ? (
+            <label>
+              {td('mgmt.quantityUnit')}
+              <select value={quantityUnit} onChange={(e) => setQuantityUnit(e.target.value)}>
+                {availableUnits.map((u) => (
+                  <option key={u} value={u}>{t(`units.${u}`, { ns: 'common' })}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {filterHint ? (
             <button type="button" className="dash-clear-filter" onClick={clearCrossFilter}>
               {td('clearChartFilters')}

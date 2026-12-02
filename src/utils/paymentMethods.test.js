@@ -140,11 +140,11 @@ describe('which methods are offered', () => {
   });
 
   it('only lets the ones with an adapter behind them be used', () => {
-    // HUMO and UZCARD have no integration. The backend refuses them as well — a greyed button is
-    // a courtesy, not a control. Payme joined this list when its adapter landed, and is still
-    // gated behind the shop's own switch and `gateway.charge`.
-    expect(LIVE_METHODS).toEqual(['cash', 'cash_usd', 'click', 'payme']);
-    expect(LIVE_METHODS).not.toContain('humo');
+    // UZCARD has no integration yet (Rahmat runs it through a separate plugin). The backend refuses
+    // it as well — a greyed button is a courtesy, not a control. Payme joined this list when its
+    // adapter landed, Humo when the Rahmat terminal adapter did (2026-11-30); both are still gated
+    // behind the shop's own switch and `gateway.charge`.
+    expect(LIVE_METHODS).toEqual(['cash', 'cash_usd', 'click', 'payme', 'humo']);
     expect(LIVE_METHODS).not.toContain('uzcard');
   });
 
@@ -240,5 +240,36 @@ describe('dollar cash', () => {
   it('is asked about even when there is no soum at all', () => {
     // A sale paid entirely in dollars still has notes to count.
     expect(methodsSettled({ uzsPosted: 0, usdPosted: 40 }).missing).toContain('cash_usd');
+  });
+});
+
+describe('each box is settled by its own provider', () => {
+  it('Humo is live', () => {
+    expect(LIVE_METHODS).toContain('humo');
+    expect(LIVE_METHODS).not.toContain('uzcard');
+  });
+
+  it('a Payme box with nothing taken blocks, even when Click has money', () => {
+    // The gap this closes: only the Click box used to be checked, against every provider's money.
+    const settled = methodsSettled({
+      uzsPosted: 1000, amounts: { click: 400, payme: 600 },
+      takenByMethod: { click: 400 },
+    });
+    expect(settled.ready).toBe(false);
+    expect(settled.missing).toEqual(['payme']);
+  });
+
+  it('Click money does not settle a Humo box', () => {
+    const settled = methodsSettled({
+      uzsPosted: 1000, amounts: { humo: 1000 }, takenByMethod: { click: 1000 },
+    });
+    expect(settled.missing).toEqual(['humo']);
+  });
+
+  it('every box settled by its own money is ready', () => {
+    expect(methodsSettled({
+      uzsPosted: 1000, amounts: { click: 300, humo: 700 },
+      takenByMethod: { click: 300, humo: 700 },
+    }).ready).toBe(true);
   });
 });

@@ -8,6 +8,8 @@ import {
   downloadStockTemplate,
   previewStockImport,
 } from '../utils/stockImportApi';
+import { newIdempotencyKey } from '../utils/gatewayPayHelpers';
+import { formatByUnit } from '../utils/quantity';
 
 /**
  * The verdicts that spend money. **Both** of them: a row creating a product buys stock too.
@@ -105,7 +107,8 @@ export default function StockImportModal({ open, onClose, api, t, lang, onImport
     setBusy(true);
     try {
       const res = await previewStockImport(api, picked);
-      setPreview(res.data);
+      // One key per preview, held until a new file is chosen: the server buys each key once.
+      setPreview({ ...res.data, idempotencyKey: newIdempotencyKey() });
     } catch (err) {
       setError(messageOf(err, t('importExcel.readFailed')));
     } finally {
@@ -125,7 +128,7 @@ export default function StockImportModal({ open, onClose, api, t, lang, onImport
       const rows = preview.rows
         .filter((r) => BUYS.includes(r.action))
         .map((r) => ({ row_num: r.row_num, ...r.values }));
-      const res = await commitStockImport(api, rows);
+      const res = await commitStockImport(api, rows, preview.idempotencyKey);
       setResult(res.data);
       setPreview(null);
       if (onImported) onImported(res.data);
@@ -277,7 +280,12 @@ export default function StockImportModal({ open, onClose, api, t, lang, onImport
         {summary ? (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: '0.85em' }}>
             <Chip color="#2f855a" label={t('importExcel.countBuy', { count: summary.to_buy })} />
-            <Chip color="#2b6cb0" label={t('importExcel.countUnits', { count: summary.total_units })} />
+            {/* Pieces as before. A file with kg, g or m shows one total per unit, never one sum. */}
+            {Object.keys(summary.quantities_by_unit || {}).some((u) => u !== 'piece') ? (
+              <Chip color="#2b6cb0" label={formatByUnit(summary.quantities_by_unit)} />
+            ) : (
+              <Chip color="#2b6cb0" label={t('importExcel.countUnits', { count: summary.total_units })} />
+            )}
             {summary.to_create_products ? (
               <Chip color="#2b6cb0"
                     label={t('importExcel.countNewProducts', { count: summary.to_create_products })} />

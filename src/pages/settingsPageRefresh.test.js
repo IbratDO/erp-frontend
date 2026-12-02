@@ -122,7 +122,8 @@ const forms = () => Array.from(container.querySelectorAll('form'));
  * identically whether a card was added, removed or replaced. The arity checks below derive from
  * this list, so a fourth card means one line here.
  */
-const SHOP_CARD_CONTROLS = ['#shop-name', '#nasiya-enabled', '#shop-timezone'];
+// `#unit-kg` is Mahsulotlar va o'lchov birliklari (measurement units, 2026-12-01).
+const SHOP_CARD_CONTROLS = ['#shop-name', '#nasiya-enabled', '#unit-kg', '#shop-timezone'];
 const shopCardCount = SHOP_CARD_CONTROLS.length;
 const submitForm = async (index) => {
   await act(async () => {
@@ -167,8 +168,12 @@ describe('the payment provider card', () => {
     await mount();
     expect(container.querySelector('#click-service-id')).not.toBeNull();
     expect(container.querySelector('#payme-cashbox-id')).not.toBeNull();
-    expect(forms()).toHaveLength(shopCardCount + 2);
-    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(shopCardCount + 2);
+    // Humo on the Rahmat terminal: its one field is which terminal. No server address field --
+    // that is `.env`, because the integrator key is sent to whatever address is set.
+    expect(container.querySelector('#humo-terminal-serial')).not.toBeNull();
+    expect(container.querySelector('[id^="humo-"][id*="url"]')).toBeNull();
+    expect(forms()).toHaveLength(shopCardCount + 3);
+    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(shopCardCount + 3);
   });
 
   it('asks each provider only for the fields it actually has', async () => {
