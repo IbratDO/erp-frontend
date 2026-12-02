@@ -4,7 +4,7 @@ import api from '../utils/api';
 import Modal, { WIDE } from '../components/Modal';
 import PageTitle from '../components/PageTitle';
 import StockCountModal from '../components/StockCountModal';
-import StockCountReport from '../components/StockCountReport';
+import StockCountReport, { unitTotals } from '../components/StockCountReport';
 import TableDownloadButton from '../components/TableDownloadButton';
 import useAppTranslation from '../hooks/useAppTranslation';
 import { usePermissions } from '../hooks/usePermissions';
@@ -14,6 +14,10 @@ import { categoryTypeLabel } from '../utils/productCategoryTypes';
 import { countExportFilename, countReportToMatrix } from '../utils/stockCountExport';
 import { csvFilename, downloadCsv, matrixToCsv } from '../utils/tableCsv';
 import './TablePage.css';
+
+const hasAny = (byUnit, pieces) => (
+  Object.values(byUnit || {}).some((q) => Number(q) > 0) || Number(pieces) > 0
+);
 
 /**
  * Ombor nazorati — every stocktake the shop has ever done.
@@ -234,10 +238,13 @@ export default function StockCounts() {
                       ) : null}
                     </td>
                     <td>{s.scanned_lines ?? 0}</td>
-                    <td>{s.counted_units ?? 0}</td>
-                    <td>{s.missing_units ? <strong>{s.missing_units}</strong> : '—'}</td>
-                    <td>{s.surplus_units ? `+${s.surplus_units}` : '—'}</td>
-                    <td>{s.missing_units ? money(s.loss_usd, s.loss_uzs) : '—'}</td>
+                    <td>{unitTotals(s.counted_by_unit, s.counted_units)}</td>
+                    {/* Any shortfall, in any unit -- a kg-only shortage used to read as none. */}
+                    <td>{hasAny(s.missing_by_unit, s.missing_units)
+                      ? <strong>{unitTotals(s.missing_by_unit, s.missing_units)}</strong> : '—'}</td>
+                    <td>{hasAny(s.surplus_by_unit, s.surplus_units)
+                      ? `+${unitTotals(s.surplus_by_unit, s.surplus_units)}` : '—'}</td>
+                    <td>{hasAny(s.missing_by_unit, s.missing_units) ? money(s.loss_usd, s.loss_uzs) : '—'}</td>
                     <td>
                       {row.applied_by_name
                         ? `${row.applied_by_name} · ${formatAppDateTime(row.applied_at)}`

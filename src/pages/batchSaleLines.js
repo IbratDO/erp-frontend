@@ -157,7 +157,8 @@ export function applyScanToBatchLines(lines, pickerItem, ctx) {
         },
       };
     }
-    return { lines, result: { kind: 'at-stock-cap', key: null, label, stock } };
+    const unit = productForLayer(pickerItem.layer, ctx?.products || [])?.unit || UNIT_PIECE;
+    return { lines, result: { kind: 'at-stock-cap', key: null, label, stock, unit } };
   }
 
   const existingIndex = lines.findIndex((l) => String(l.layer) === layerId);

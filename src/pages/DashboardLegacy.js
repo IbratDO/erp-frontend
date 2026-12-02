@@ -9,9 +9,14 @@ import {
   filterReturnFacts,
   crossFilterSummary,
   EMPTY_CROSS_FILTER,
+  factsInUnit,
   filterFacts,
+  kpiQuantity,
   toggleCrossFilter,
+  unitsInFacts,
+  unitsInKpis,
 } from '../utils/dashboardAnalytics';
+import { formatQuantity } from '../utils/quantity';
 import { CategoryTopSlotsChart, ChartPanel } from '../components/dashboardCharts';
 import ManagementKpisSectionLegacy, { ToggleGroup } from '../components/ManagementKpisSectionLegacy';
 import PenaltyDashboardCard from '../components/PenaltyDashboardCard';
@@ -48,6 +53,9 @@ const DashboardLegacy = () => {
   // Changes what each weekday bar is an average *of* — months, or single weeks. The bars
   // stay the seven weekdays either way.
   const [weekdayGranularity, setWeekdayGranularity] = useState('monthly');
+  // The unit every quantity here counts in (UAT 2026-12-02, P1 #3/#4): this dashboard had no
+  // selector at all, so its charts and cards added pieces, kg, g and m together.
+  const [quantityUnit, setQuantityUnit] = useState('piece');
   const [activeTab, setActiveTab] = useState(DASH_TAB_SALES);
   const [cbuRate, setCbuRate] = useState(null);
 
@@ -94,21 +102,30 @@ const DashboardLegacy = () => {
 
   const filteredFacts = useMemo(() => {
     if (!analytics?.facts) return [];
-    return filterFacts(analytics.facts, {
+    return factsInUnit(filterFacts(analytics.facts, {
       year: analytics.year,
       month: monthNum,
       crossFilter,
-    });
-  }, [analytics, monthNum, crossFilter]);
+    }), quantityUnit);
+  }, [analytics, monthNum, crossFilter, quantityUnit]);
 
   const filteredReturnFacts = useMemo(() => {
     if (!analytics?.return_facts) return [];
-    return filterReturnFacts(analytics.return_facts, {
+    return factsInUnit(filterReturnFacts(analytics.return_facts, {
       year: analytics.year,
       month: monthNum,
       crossFilter,
-    });
-  }, [analytics, monthNum, crossFilter]);
+    }), quantityUnit);
+  }, [analytics, monthNum, crossFilter, quantityUnit]);
+
+  // One entry -- every pieces-only shop -- means no selector, and the page is unchanged.
+  const availableUnits = useMemo(() => {
+    const seen = new Set([
+      ...unitsInFacts(analytics?.facts, analytics?.return_facts),
+      ...unitsInKpis(analytics?.kpis),
+    ]);
+    return ['piece', 'kg', 'g', 'm'].filter((u) => seen.has(u));
+  }, [analytics]);
 
   const monthlyUsers = useMemo(
     () => buildNetMonthlyStacked(filteredFacts, filteredReturnFacts, 'salesman_name'),
@@ -166,6 +183,9 @@ const DashboardLegacy = () => {
   const clearCrossFilter = () => setCrossFilter(EMPTY_CROSS_FILTER);
 
   const kpis = analytics?.kpis;
+  const tu = (key, opts) => td(key, {
+    unit: t(`unitsShort.${quantityUnit}`, { ns: 'common' }), ...opts,
+  });
   const filterHint = crossFilterSummary(crossFilter);
   const canToggleDashboardTabs = hasPermission('dashboard.ceo') && !targetologView;
   const isExecutiveView = canToggleDashboardTabs || Boolean(analytics?.company_wide);
@@ -294,6 +314,16 @@ const DashboardLegacy = () => {
               ))}
             </select>
           </label>
+          {availableUnits.length > 1 ? (
+            <label>
+              {td('mgmt.quantityUnit')}
+              <select value={quantityUnit} onChange={(e) => setQuantityUnit(e.target.value)}>
+                {availableUnits.map((u) => (
+                  <option key={u} value={u}>{t(`units.${u}`, { ns: 'common' })}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {filterHint ? (
             <button type="button" className="dash-clear-filter" onClick={clearCrossFilter}>
               {td('clearChartFilters')}
@@ -304,8 +334,8 @@ const DashboardLegacy = () => {
 
       <section className="dash-kpi-row">
         <KpiCard
-          label={td('soldUnitsToday')}
-          value={(kpis?.net_sold_units ?? kpis?.sold_units ?? 0).toLocaleString()}
+          label={tu('soldUnitsToday')}
+          value={formatQuantity(kpiQuantity(kpis, 'net_sold_units_by_unit', 'net_sold_units', quantityUnit))}
           sub={
             // Unfinished sales started today — see the note on the matching card in
             // DashboardModern for why this replaced the scope text and the returns note.
@@ -336,13 +366,13 @@ const DashboardLegacy = () => {
         />
         <KpiCard
           label={td('returnsToday')}
-          value={(kpis?.total_returns ?? 0).toLocaleString()}
+          value={formatQuantity(kpiQuantity(kpis, 'returns_by_unit', 'total_returns', quantityUnit))}
           sub={
             !targetologView && ((kpis?.refunds_usd ?? 0) > 0 || (kpis?.refunds_uzs ?? 0) > 0)
               ? td('returnsRefundSub', {
                   refunds: formatRefundSummary(kpis?.refunds_usd, kpis?.refunds_uzs),
                 })
-              : td('returnedUnits')
+              : tu('returnedUnits')
           }
         />
       </section>
@@ -355,7 +385,7 @@ const DashboardLegacy = () => {
           {!targetologView ? (
           <ChartPanel
             emptyLabel={chartEmpty}
-            title={td('chartUnitsByUser')}
+            title={tu('chartUnitsByUser')}
             data={monthlyUsers.data}
             seriesKeys={monthlyUsers.keys}
             xKey="monthLabel"
@@ -367,7 +397,7 @@ const DashboardLegacy = () => {
           {!targetologView ? (
           <CategoryTopSlotsChart
             emptyLabel={chartEmpty}
-            title={td('chartUnitsByCategory')}
+            title={tu('chartUnitsByCategory')}
             series={monthlyCategoryTop}
             labels={categoryChartLabels}
             onLegendClick={handleLegendCategory}
@@ -404,12 +434,12 @@ const DashboardLegacy = () => {
 
       <section className="dash-section">
         <h2 className="dash-section-title">{td('weekdayAverages')}</h2>
-        <p className="dash-section-hint">{td('weekdayHint')}</p>
+        <p className="dash-section-hint">{tu('weekdayHint')}</p>
         <div className="dash-charts-row">
           {!targetologView ? (
           <ChartPanel
             emptyLabel={chartEmpty}
-            title={td('chartAvgByUser')}
+            title={tu('chartAvgByUser')}
             data={weekdayUsers.data}
             seriesKeys={weekdayUsers.keys}
             xKey="weekday_label"
@@ -434,7 +464,7 @@ const DashboardLegacy = () => {
           {!targetologView ? (
           <CategoryTopSlotsChart
             emptyLabel={chartEmpty}
-            title={td('chartAvgByCategory')}
+            title={tu('chartAvgByCategory')}
             series={weekdayCategoryTop}
             labels={categoryChartLabels}
             xKey="weekday_label"
@@ -445,7 +475,7 @@ const DashboardLegacy = () => {
           ) : null}
           <ChartPanel
             emptyLabel={chartEmpty}
-            title={td('chartAvgByCustomer')}
+            title={tu('chartAvgByCustomer')}
             data={weekdayCustomers.data}
             seriesKeys={weekdayCustomers.keys}
             xKey="weekday_label"

@@ -228,6 +228,23 @@ export default function StockCountModal({ open, onClose }) {
   const narrowed = Boolean(count?.category_type || count?.category);
 
   /**
+   * Weigh a kg, g or m layer straight from its row (UAT 2026-12-02, P1 #2).
+   *
+   * Goods sold by weight often carry no label to scan, and a scan was the only way into the
+   * weight box -- so a sack of sugar could not be counted at all. Opens the same box a scan
+   * opens, for the same layer; the server records it through the same `scan` call. Pieces keep
+   * the scan as their only door: their count is evidence that each box was physically seen.
+   */
+  const weighLine = (line) => {
+    setWeighed('');
+    setWeighing({
+      batchId: line.batch_id,
+      unit: line.product_detail?.unit,
+      name: productName(line),
+    });
+  };
+
+  /**
    * What the counting screen lists.
    *
    * A **narrowed** count shows the whole shelf as a checklist: these are the things that ought to
@@ -241,7 +258,14 @@ export default function StockCountModal({ open, onClose }) {
    * keep.
    */
   const visibleLines = useMemo(() => {
-    if (!narrowed) return scanned;
+    // Unnarrowed, the list is what was scanned -- plus every kg, g and m layer, which can only be
+    // counted from its row and would otherwise never appear.
+    if (!narrowed) {
+      const weighable = lines.filter(
+        (l) => l.counted_quantity == null && allowsDecimal(l.product_detail?.unit),
+      );
+      return [...scanned, ...weighable];
+    }
     return [...lines].sort((a, b) => {
       const byName = productName(a).localeCompare(productName(b));
       if (byName !== 0) return byName;
@@ -360,12 +384,14 @@ export default function StockCountModal({ open, onClose }) {
                 {t('stockCount.weighFor', { name: weighing.name, unit: unitShort(weighing.unit) })}
               </label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+                {/* Text, not `type="number"`: a number box drops "7,5" in some browser languages
+                    before `parseQuantity` (which reads the comma) ever sees it. */}
                 <input
                   id="stock-count-weighed"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step={quantityStep(weighing.unit)}
+                  autoComplete="off"
+                  placeholder={quantityStep(weighing.unit) === '1' ? '0' : '0.0'}
                   value={weighed}
                   onChange={(e) => setWeighed(e.target.value)}
                   // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -389,11 +415,12 @@ export default function StockCountModal({ open, onClose }) {
                   <th>{t('table.size')}</th>
                   <th>{t('stockCount.counted')}</th>
                   <th>{t('stockCount.systemNow')}</th>
+                  <th aria-label={t('stockCount.weighButton')} />
                 </tr>
               </thead>
               <tbody>
                 {visibleLines.length === 0 ? (
-                  <tr><td colSpan="5" style={{ textAlign: 'center' }}>
+                  <tr><td colSpan="6" style={{ textAlign: 'center' }}>
                     {narrowed ? t('stockCount.shelfEmpty') : t('stockCount.nothingYet')}
                   </td></tr>
                 ) : visibleLines.map((line) => (
@@ -412,6 +439,13 @@ export default function StockCountModal({ open, onClose }) {
                         : <strong>{lineQty(line, line.counted_quantity)}</strong>}
                     </td>
                     <td>{lineQty(line, line.system_now)}</td>
+                    <td>
+                      {allowsDecimal(line.product_detail?.unit) ? (
+                        <button type="button" className="btn-edit" onClick={() => weighLine(line)}>
+                          {t('stockCount.weighButton')}
+                        </button>
+                      ) : null}
+                    </td>
                   </tr>
                 ))}
               </tbody>

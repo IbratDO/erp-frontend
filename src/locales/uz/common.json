@@ -220,6 +220,12 @@
     "order_viewer": "Buyurtma ko‘ruvchi — faqat Buyurtmalar sahifasini ko‘radi, hech narsa yozmaydi.",
     "operations_viewer": "Kuzatuvchi — Ombor, Sotuvlar va Buyurtmalar sahifalarini ko‘radi, hech narsa yozmaydi."
   },
+  "unitsShort": {
+    "piece": "dona",
+    "kg": "kg",
+    "g": "g",
+    "m": "m"
+  },
   "units": {
     "piece": "Dona",
     "kg": "Kilogramm (kg)",

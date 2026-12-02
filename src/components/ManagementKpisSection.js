@@ -22,6 +22,14 @@ import {
   useNarrowCharts,
 } from './dashboardCharts';
 
+/**
+ * `{ unit }` for a title that names what is being counted (UAT 2026-12-02, P2 #5). The server
+ * echoes the unit the page asked for as `quantity_unit`; an older payload means pieces.
+ */
+export const unitOpts = (t, data) => ({
+  unit: t(`unitsShort.${data?.quantity_unit || 'piece'}`, { ns: 'common' }),
+});
+
 export function fmtUsd(n) {
   return `$${(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 }
@@ -456,7 +464,7 @@ export function MarketingPerItemChart({ data, marketingGranularity, setMarketing
                   ) : (
                     <>
                       <div>
-                        {t('mgmt.soldUnits')} {round1(p?.sold_units)}
+                        {t('mgmt.soldUnits', unitOpts(t, data))} {round1(p?.sold_units)}
                       </div>
                       <div>
                         {t('mgmt.perItem')}{' '}
@@ -470,7 +478,7 @@ export function MarketingPerItemChart({ data, marketingGranularity, setMarketing
           />
           <Bar
             dataKey="value"
-            name={perSale ? t('mgmt.usdPerSale') : t('mgmt.usdPerUnit')}
+            name={perSale ? t('mgmt.usdPerSale') : t('mgmt.usdPerUnit', unitOpts(t, data))}
             fill="#10b981"
           />
         </BarChart>
@@ -640,7 +648,7 @@ export function InventoryCharts({ data, onInventoryValueGranularityChange }) {
         <MgmtCard
           label={t('mgmt.paidNotReceived')}
           value={(data?.paid_not_received_units ?? 0).toLocaleString()}
-          sub={t('mgmt.paidNotReceivedSub')}
+          sub={t('mgmt.paidNotReceivedSub', unitOpts(t, data))}
         />
       </div>
       <div className="mgmt-charts-grid">
@@ -683,7 +691,7 @@ export function InventoryCharts({ data, onInventoryValueGranularityChange }) {
           </ResponsiveContainer>
         </MgmtChart>
 
-        <MgmtChart title={t('mgmt.slowInventory')}>
+        <MgmtChart title={t('mgmt.slowInventory', unitOpts(t, data))}>
           <ResponsiveContainer width="100%" height={chartHeight(narrow, 240)}>
             <BarChart data={data?.inventory_aging_monthly || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -709,7 +717,7 @@ export function SalesMgmtCharts({ data }) {
   const narrow = useNarrowCharts();
   return (
     <div className="mgmt-charts-grid">
-      <MgmtChart title={t('mgmt.shopVsDelivery')}>
+      <MgmtChart title={t('mgmt.shopVsDelivery', unitOpts(t, data))}>
         <ResponsiveContainer width="100%" height={chartHeight(narrow, 240)}>
           <BarChart data={data?.shop_vs_delivery_monthly || []}>
             <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -751,7 +759,7 @@ export function SalesMgmtCharts({ data }) {
             <Bar
               yAxisId="units"
               dataKey="returned_units"
-              name={t('mgmt.returnedUnits')}
+              name={t('mgmt.returnedUnits', unitOpts(t, data))}
               fill="#f59e0b"
             />
             <Bar

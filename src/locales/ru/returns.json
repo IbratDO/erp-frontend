@@ -156,7 +156,7 @@
     "customerLine": "Клиент: {{name}}",
     "qtyLine": "Кол-во: {{qty}}",
     "soldPriceLine": "Цена продажи: {{amount}}{{unitDetail}}",
-    "unitDetail": " ({{unit}} / шт. × {{qty}})",
+    "unitDetail": " ({{unit}} / ед. × {{qty}})",
     "refundingLine": "Возвращается: {{amounts}}",
     "proceed": "Выполнить этот возврат?",
     "proceedShort": "Продолжить?",

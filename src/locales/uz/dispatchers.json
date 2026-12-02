@@ -113,7 +113,7 @@
     "ofWhichHisOwn": "shundan {{amount}} o'zining qaytimi",
     "owedChange": "Biz qarzdormiz — qaytim",
     "owedFee": "Biz qarzdormiz — yetkazish haqi",
-    "itemsWithCost": "{{count}} dona · {{amount}}",
+    "itemsWithCost": "{{count}} ta · {{amount}}",
     "showRows": "{{count}} tasini ko'rish",
     "hideRows": "Yashirish",
     "saleRef": "Sotuv #{{id}}"

@@ -21,6 +21,7 @@ import SaleChangeFields from './SaleChangeFields';
 import TransferClassificationFields from './TransferClassificationFields';
 import api from '../utils/api';
 import { formatDisplayAmount, formatPlainAmount } from '../utils/currencyFormat';
+import { lineTotal } from '../utils/quantity';
 import useAppTranslation from '../hooks/useAppTranslation';
 import {
   emptyPaymentFormState,
@@ -244,11 +245,12 @@ export default function SaleCompletePayForm({ sale, onClose, onSuccess, showNoti
   const discountAmountPerUnit = paymentFormData.discount_amount_per_unit ?? (parseFloat(sale.discount_price) || 0);
   const finalUnit = paymentFormData.final_unit_price ?? Math.max(0, listUnit - discountAmountPerUnit);
   const qty = parseFloat(sale.quantity) || 1;
-  const saleDiscountTotal = paymentFormData.sale_discount_total ?? discountAmountPerUnit * qty;
+  const saleDiscountTotal = paymentFormData.sale_discount_total
+    ?? lineTotal(qty, discountAmountPerUnit, sale.sale_currency);
   const finalDue =
     shortfallMeta.due != null && !Number.isNaN(shortfallMeta.due)
       ? shortfallMeta.due
-      : paymentFormData.final_amount_due ?? finalUnit * qty;
+      : paymentFormData.final_amount_due ?? lineTotal(qty, finalUnit, sale.sale_currency);
 
   // The change panel keys off the *gross* surplus, not `shortfallMeta.needs`: once change
   // covers the surplus the payment reads as exact and `needs` goes false, which would pull the

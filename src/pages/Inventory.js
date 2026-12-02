@@ -27,6 +27,7 @@ import {
   formatByUnit,
   formatQuantity,
   lineTotal,
+  normalizeUnit,
   parseQuantity,
   quantityStep,
   sumByUnit,
@@ -672,7 +673,7 @@ const Inventory = () => {
       t('cancelLayer.confirm', {
         product: `${item.product_detail?.brand || ''} ${item.product_detail?.model || ''}`.trim()
           || `#${item.product_detail?.id ?? item.product}`,
-        quantity: item.quantity,
+        quantity: formatQuantity(item.quantity, normalizeUnit(item.product_detail?.unit)),
         uzs: cost.uzsTotal,
         usd: cost.usdTotal,
       }),

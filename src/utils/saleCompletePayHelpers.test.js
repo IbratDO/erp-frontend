@@ -114,3 +114,42 @@ describe('group delivery remittance with an advance and courier change', () => {
     expect(blocked.ok).toBe(false);
   });
 });
+
+// -- UAT 2026-12-02, P1 #1: a fractional quantity is prefilled exactly as the server charges it --
+
+describe('a kg sale is prefilled with what the server will ask for', () => {
+  // eslint-disable-next-line global-require
+  const { buildPaymentFormDataFromSale, saleAmountDue } = require('./saleCompletePayHelpers');
+
+  const kgSale = (over) => ({
+    id: 1, quantity: '0.7', selling_price: '1285', discount_price: null,
+    sale_currency: 'UZS', sale_type: 'bought_from_shop', ...over,
+  });
+
+  it('0.7 kg x 1 285 soum is 900, not the 899 floats round to', () => {
+    expect(0.7 * 1285).toBeLessThan(899.5); // the trap, kept visible
+    expect(saleAmountDue(kgSale())).toBe(900);
+    expect(buildPaymentFormDataFromSale(kgSale(), null).uzs).toBe('900');
+  });
+
+  it('2.5 kg x $1.13 is $2.83, not $2.82', () => {
+    const sale = kgSale({ quantity: '2.5', selling_price: '1.13', sale_currency: 'USD' });
+    expect(buildPaymentFormDataFromSale(sale, null).usd).toBe('2.83');
+  });
+
+  it("the server's own total wins when it sent one", () => {
+    expect(saleAmountDue(kgSale({ total_amount: '900.00' }))).toBe(900);
+    expect(buildPaymentFormDataFromSale(kgSale({ total_amount: '900.00' }), null).uzs).toBe('900');
+  });
+
+  it('whole pieces are exactly what they always were', () => {
+    const sale = kgSale({ quantity: 3, selling_price: '25.50', sale_currency: 'USD' });
+    expect(buildPaymentFormDataFromSale(sale, null).usd).toBe('76.50');
+  });
+
+  it('a discount is struck on the discounted price, as the server does', () => {
+    // 2.5 x (12 345 - 1 000) = 28 362.5 -> 28 363
+    const sale = kgSale({ quantity: '2.5', selling_price: '12345', discount_price: '1000' });
+    expect(buildPaymentFormDataFromSale(sale, null).uzs).toBe('28363');
+  });
+});

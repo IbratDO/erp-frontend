@@ -24,6 +24,14 @@ import {
   useNarrowCharts,
 } from './dashboardCharts';
 
+/**
+ * `{ unit }` for a title that names what is being counted (UAT 2026-12-02, P2 #5). The server
+ * echoes the unit the page asked for as `quantity_unit`; an older payload means pieces.
+ */
+const unitOpts = (t, data) => ({
+  unit: t(`unitsShort.${data?.quantity_unit || 'piece'}`, { ns: 'common' }),
+});
+
 function fmtUsd(n) {
   return `$${(n ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 }
@@ -237,7 +245,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
                       <div style={tooltipStyle} className="mgmt-tooltip">
                         <div><strong>{label}</strong></div>
                         <div>{t('mgmt.marketing')} {fmtUsd(p?.marketing_expenses_usd)}</div>
-                        <div>{t('mgmt.soldUnits')} {round1(p?.sold_units)}</div>
+                        <div>{t('mgmt.soldUnits', unitOpts(t, data))} {round1(p?.sold_units)}</div>
                         <div>
                           {t('mgmt.perItem')}{' '}
                           {p?.value_na ? 'N/A' : fmtUsd(p?.value)}
@@ -246,7 +254,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
                     );
                   }}
                 />
-                <Bar dataKey="value" name={t('mgmt.usdPerUnit')} fill="#10b981" />
+                <Bar dataKey="value" name={t('mgmt.usdPerUnit', unitOpts(t, data))} fill="#10b981" />
               </BarChart>
             </ResponsiveContainer>
           </MgmtChart>
@@ -301,7 +309,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
         <MgmtCard
           label={t('mgmt.paidNotReceived')}
           value={(data?.paid_not_received_units ?? 0).toLocaleString()}
-          sub={t('mgmt.paidNotReceivedSub')}
+          sub={t('mgmt.paidNotReceivedSub', unitOpts(t, data))}
         />
         <MgmtCard
           label={t('mgmt.capitalTurnover')}
@@ -447,7 +455,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
           </ResponsiveContainer>
         </MgmtChart>
 
-        <MgmtChart title={t('mgmt.shopVsDelivery')}>
+        <MgmtChart title={t('mgmt.shopVsDelivery', unitOpts(t, data))}>
           <ResponsiveContainer width="100%" height={chartHeight(narrow, 240)}>
             <BarChart data={data?.shop_vs_delivery_monthly || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -489,7 +497,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
               <Bar
                 yAxisId="units"
                 dataKey="returned_units"
-                name={t('mgmt.returnedUnits')}
+                name={t('mgmt.returnedUnits', unitOpts(t, data))}
                 fill="#f59e0b"
               />
               <Bar
@@ -502,7 +510,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
           </ResponsiveContainer>
         </MgmtChart>
 
-        <MgmtChart title={t('mgmt.slowInventory')}>
+        <MgmtChart title={t('mgmt.slowInventory', unitOpts(t, data))}>
           <ResponsiveContainer width="100%" height={chartHeight(narrow, 240)}>
             <BarChart data={data?.inventory_aging_monthly || []}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -549,7 +557,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
                         {t('mgmt.marketing')} {fmtUsd(p?.marketing_expenses_usd)}
                       </div>
                       <div>
-                        {t('mgmt.soldUnits')} {round1(p?.sold_units)}
+                        {t('mgmt.soldUnits', unitOpts(t, data))} {round1(p?.sold_units)}
                       </div>
                       <div>
                         {t('mgmt.perItem')}{' '}
@@ -559,7 +567,7 @@ export default function ManagementKpisSectionLegacy({ roleCode, availableYears, 
                   );
                 }}
               />
-              <Bar dataKey="value" name={t('mgmt.usdPerUnit')} fill="#10b981" />
+              <Bar dataKey="value" name={t('mgmt.usdPerUnit', unitOpts(t, data))} fill="#10b981" />
             </BarChart>
           </ResponsiveContainer>
         </MgmtChart>

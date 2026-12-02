@@ -193,7 +193,7 @@ function returnedNote(item, soldQty, labels) {
   const pending = Number(item.refund_pending_quantity) || 0;
   const partial = returned < soldQty;
   const base = partial && labels.returnedPartial
-    ? String(labels.returnedPartial).replace(/\{\{n\}\}/g, quantityText(returned, item.unit))
+    ? String(labels.returnedPartial).replace(/\{\{n\}\}/g, formatQuantity(returned, normalizeUnit(item.unit)))
     : labels.returned;
   if (pending > 0 && labels.refundPending) {
     return `${base} (${labels.refundPending})`;

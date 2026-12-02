@@ -2,6 +2,12 @@ import React from 'react';
 
 import useAppTranslation from '../hooks/useAppTranslation';
 import { formatLabelPrice } from '../utils/layerLabel';
+import { formatByUnit, formatQuantity, UNIT_PIECE } from '../utils/quantity';
+
+/** "3 dona · 0.3 kg": the per-unit map when the server sent one, else the pieces figure. */
+export const unitTotals = (byUnit, pieces) => (
+  formatByUnit(byUnit || {}) || formatQuantity(pieces || 0, UNIT_PIECE)
+);
 
 /**
  * What a count found: the four buckets, what the shortage is worth, and the lines behind it.
@@ -37,7 +43,9 @@ export default function StockCountReport({ report, status, onClose }) {
           {t('stockCount.totalMatch', { count: totals.match })}
         </span>
         <span className="stock-count__chip stock-count__chip--short">
-          {t('stockCount.totalShort', { count: totals.short, units: totals.missing_units })}
+          {t('stockCount.totalShort', {
+            count: totals.short, units: unitTotals(totals.missing_by_unit, totals.missing_units),
+          })}
         </span>
         <span className="stock-count__chip stock-count__chip--over">
           {t('stockCount.totalOver', { count: totals.over })}

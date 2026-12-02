@@ -27,6 +27,8 @@ import {
   toggleCrossFilter,
   factsInUnit,
   unitsInFacts,
+  kpiQuantity,
+  unitsInKpis,
 } from '../utils/dashboardAnalytics';
 import {
   CategoryTopSlotsChart,
@@ -55,6 +57,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import useAppTranslation from '../hooks/useAppTranslation';
 import useManagementKpisData from '../hooks/useManagementKpisData';
 import { formatAppDate } from '../utils/localeFormat';
+import { formatQuantity } from '../utils/quantity';
 import './Dashboard.css';
 import { appZoneYear } from '../utils/appTimeZone';
 
@@ -317,6 +320,7 @@ const DashboardModern = () => {
   const availableUnits = useMemo(() => {
     const seen = new Set([
       ...unitsInFacts(analytics?.facts, analytics?.return_facts, analytics?.on_demand_order_facts),
+      ...unitsInKpis(analytics?.kpis),
       ...(mgmtData?.quantity_units || []),
     ]);
     return ['piece', 'kg', 'g', 'm'].filter((u) => seen.has(u));
@@ -381,6 +385,11 @@ const DashboardModern = () => {
   const clearCrossFilter = () => setCrossFilter(EMPTY_CROSS_FILTER);
 
   const kpis = analytics?.kpis;
+  // Every quantity title names the unit being counted: "Sotilgan kg (bugun)", never "dona" over a
+  // chart of grams (UAT 2026-12-02, P2 #5).
+  const tu = (key, opts) => td(key, {
+    unit: t(`unitsShort.${quantityUnit}`, { ns: 'common' }), ...opts,
+  });
   const filterHint = crossFilterSummary(crossFilter);
   const isExecutiveView = canViewMgmt || Boolean(analytics?.company_wide);
 
@@ -538,8 +547,8 @@ const DashboardModern = () => {
         <>
           <section className="dash-kpi-row">
             <KpiCard
-              label={td('soldUnitsToday')}
-              value={(kpis?.net_sold_units ?? kpis?.sold_units ?? 0).toLocaleString()}
+              label={tu('soldUnitsToday')}
+              value={formatQuantity(kpiQuantity(kpis, 'net_sold_units_by_unit', 'net_sold_units', quantityUnit))}
               sub={
                 // Always the unfinished count, so the line means the same thing every day
                 // rather than changing character whenever something sold today came back.
@@ -583,13 +592,13 @@ const DashboardModern = () => {
             />
             <KpiCard
               label={td('returnsToday')}
-              value={(kpis?.total_returns ?? 0).toLocaleString()}
+              value={formatQuantity(kpiQuantity(kpis, 'returns_by_unit', 'total_returns', quantityUnit))}
               sub={
                 !targetologView && ((kpis?.refunds_usd ?? 0) > 0 || (kpis?.refunds_uzs ?? 0) > 0)
                   ? td('returnsRefundSub', {
                       refunds: formatRefundSummary(kpis?.refunds_usd, kpis?.refunds_uzs),
                     })
-                  : td('returnedUnits')
+                  : tu('returnedUnits')
               }
             />
           </section>
@@ -631,7 +640,7 @@ const DashboardModern = () => {
             <div className="mgmt-charts-grid">
               <OnDemandMonthlyChart
                 title={td('onDemandMonthlyChart')}
-                hint={td('onDemandMonthlyHint')}
+                hint={tu('onDemandMonthlyHint')}
                 data={onDemandMonthly.data}
                 keys={onDemandMonthly.keys}
                 totalLabel={td('onDemandSeriesTotal')}
@@ -647,7 +656,7 @@ const DashboardModern = () => {
               {!targetologView ? (
                 <CategoryTopSlotsChart
                   emptyLabel={chartEmpty}
-                  title={td('chartUnitsByCategory')}
+                  title={tu('chartUnitsByCategory')}
                   series={monthlyCategoryTop}
                   labels={categoryChartLabels}
                   onLegendClick={handleLegendCategory}
@@ -655,14 +664,14 @@ const DashboardModern = () => {
                 />
               ) : null}
               <SalesCountChart
-                title={td('salesCountChart')}
+                title={tu('salesCountChart')}
                 data={salesCount}
                 granularity={salesCountGranularity}
                 onGranularityChange={setSalesCountGranularity}
                 labels={{
                   weekly: td('mgmt.weekly'),
                   monthly: td('mgmt.monthly'),
-                  sales: td('salesCountSeries'),
+                  sales: tu('salesCountSeries'),
                 }}
               />
             </div>
@@ -670,12 +679,12 @@ const DashboardModern = () => {
 
           <section className="dash-section">
             <h2 className="dash-section-title">{td('weekdayAverages')}</h2>
-            <p className="dash-section-hint">{td('weekdayHint')}</p>
+            <p className="dash-section-hint">{tu('weekdayHint')}</p>
             <div className="dash-charts-row">
               {!targetologView ? (
                 <CategoryTopSlotsChart
                   emptyLabel={chartEmpty}
-                  title={td('chartAvgByCategory')}
+                  title={tu('chartAvgByCategory')}
                   series={weekdayCategoryTop}
                   labels={categoryChartLabels}
                   xKey="weekday_label"
@@ -686,7 +695,7 @@ const DashboardModern = () => {
               ) : null}
               <ChartPanel
                 emptyLabel={chartEmpty}
-                title={td('chartAvgByCustomer')}
+                title={tu('chartAvgByCustomer')}
                 data={weekdayCustomers.data}
                 seriesKeys={weekdayCustomers.keys}
                 xKey="weekday_label"
@@ -749,7 +758,7 @@ const DashboardModern = () => {
             <div className="dash-charts-row">
               <ChartPanel
                 emptyLabel={chartEmpty}
-                title={td('chartUnitsByUser')}
+                title={tu('chartUnitsByUser')}
                 data={monthlyUsers.data}
                 seriesKeys={monthlyUsers.keys}
                 xKey="monthLabel"
@@ -774,7 +783,7 @@ const DashboardModern = () => {
             <div className="dash-charts-row">
               <ChartPanel
                 emptyLabel={chartEmpty}
-                title={td('chartAvgByUser')}
+                title={tu('chartAvgByUser')}
                 data={weekdayUsers.data}
                 seriesKeys={weekdayUsers.keys}
                 xKey="weekday_label"

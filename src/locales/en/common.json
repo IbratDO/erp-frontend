@@ -220,6 +220,12 @@
     "order_viewer": "Order viewer — reads the Orders page only, writes nothing.",
     "operations_viewer": "Operations viewer — reads Stock, Sales and Orders, writes nothing."
   },
+  "unitsShort": {
+    "piece": "pcs",
+    "kg": "kg",
+    "g": "g",
+    "m": "m"
+  },
   "units": {
     "piece": "Piece (dona)",
     "kg": "Kilogram (kg)",

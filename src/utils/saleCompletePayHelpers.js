@@ -1,6 +1,7 @@
 /** Shared logic for "Complete & Pay" (sale status → completed) used from Sales and Dispatchers tabs. */
 import i18n from '../i18n';
 import { formatDisplayAmount } from './currencyFormat';
+import { lineTotal } from './quantity';
 
 /** @param {string} key - key under sales.completePay */
 function cp(key, opts) {
@@ -67,6 +68,21 @@ export function saleDiscountAmountPerUnit(sale) {
   if (!sale) return 0;
   const discount = parseFloat(sale.discount_price);
   return Number.isFinite(discount) && discount > 0 ? discount : 0;
+}
+
+/**
+ * What the sale costs the customer, struck exactly as the server strikes it.
+ *
+ * The server's `total_amount` when it sent one -- it is the figure the completion is checked
+ * against. Otherwise `lineTotal`, the same half-up rule. **Never `price * quantity` in floats:**
+ * 0.7 kg x 1 285 soum is 899.4999... in JavaScript, which rounded to 899 while the server asked for
+ * 900, and the prefilled payment was refused as one soum short (UAT 2026-12-02, P1 #1).
+ */
+export function saleAmountDue(sale) {
+  if (!sale) return 0;
+  const stated = parseFloat(sale.total_amount);
+  if (Number.isFinite(stated)) return stated;
+  return lineTotal(sale.quantity || 0, saleEffectiveUnitPrice(sale), sale.sale_currency);
 }
 
 export function uzsToUsd(uzsAmount, rate) {
@@ -163,13 +179,9 @@ export function computeAdvanceRemainingDue(sale, sellingPriceOverride, cbuRate) 
   if (!sale) return 0;
   let total;
   if (sellingPriceOverride != null && sellingPriceOverride !== '') {
-    const qty = parseFloat(sale.quantity) || 0;
-    total = parseFloat(sellingPriceOverride) * qty;
-  } else if (sale.total_amount != null && sale.total_amount !== '') {
-    total = parseFloat(sale.total_amount);
+    total = lineTotal(sale.quantity || 0, sellingPriceOverride, sale.sale_currency);
   } else {
-    const qty = parseFloat(sale.quantity) || 0;
-    total = saleEffectiveUnitPrice(sale) * qty;
+    total = saleAmountDue(sale);
   }
   // Each line keeps its own advance, so the group's is their sum — reading it off the synthetic
   // sale would take the first line's and call it the whole group's.
@@ -611,9 +623,8 @@ export function deliveryStep2PaymentFromStep1(sale) {
 export function buildPaymentFormDataFromSale(sale, cbuRate) {
   if (!sale) return emptyPaymentFormState();
 
-  const unitPrice = saleEffectiveUnitPrice(sale);
-  const quantity = parseFloat(sale.quantity || 0);
-  const totalAmount = !isNaN(unitPrice * quantity) ? unitPrice * quantity : 0;
+  const quantity = parseFloat(sale.quantity || 0) || 0;
+  const totalAmount = saleAmountDue(sale) || 0;
   const advancePaymentRaw = parseFloat(sale.advance_payment_received || 0);
   const advanceInSc = advanceAmountInSaleCurrency(sale, cbuRate);
   const nowBeingPaid =
@@ -639,8 +650,9 @@ export function buildPaymentFormDataFromSale(sale, cbuRate) {
   const listUnit = parseFloat(sale.selling_price) || 0;
   const discountAmountPerUnit = saleDiscountAmountPerUnit(sale);
   const finalUnit = saleEffectiveUnitPrice(sale);
-  const listTotal = listUnit * quantity;
-  const discountTotal = discountAmountPerUnit * quantity;
+  // The same rule the server's `Sale.total_discount_amount` uses, line by line.
+  const listTotal = lineTotal(quantity, listUnit, sc);
+  const discountTotal = lineTotal(quantity, discountAmountPerUnit, sc);
 
   let uzs = '';
   let usd = '';

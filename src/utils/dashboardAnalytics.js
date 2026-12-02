@@ -131,7 +131,8 @@ export function buildMonthlyStacked(facts, dimensionField, valueFn = (f) => f.un
     }
     const row = byMonth.get(mk);
     const dim = f[dimensionField] || 'Other';
-    row[dim] = (row[dim] || 0) + valueFn(f);
+    // To the tenth: 0.1 + 0.2 kg is 0.3, not 0.30000000000000004 in the tooltip.
+    row[dim] = tenth((row[dim] || 0) + valueFn(f));
   }
 
   return {
@@ -299,7 +300,9 @@ export function buildSalesSeries(facts, returnFacts = null, granularity = 'month
   for (const row of rows.values()) {
     // Floored for the same reason every other net figure here is: a return processed in a later
     // period than its sale would otherwise draw a line below zero, which reads as negative sales.
-    row.sales = Math.max(row.sold - row.returned, 0);
+    row.sold = tenth(row.sold);
+    row.returned = tenth(row.returned);
+    row.sales = Math.max(tenth(row.sold - row.returned), 0);
   }
 
   return [...rows.entries()]
@@ -459,6 +462,31 @@ export function buildTopSlots(series, limit = 5) {
  * never 3 phones + 2.5 kg, while revenue and number-of-sales charts still see everything.
  * A pieces-only shop's facts all pass through untouched.
  */
+/** A quantity sum, to the tenth: every unit here is whole or one decimal place. */
+const tenth = (n) => Math.round((Number(n) || 0) * 10) / 10;
+
+/**
+ * Today's figure for one card, in the unit the dashboard is counting (UAT 2026-12-02, P1 #3/#4).
+ *
+ * `byUnitKey` is the server's per-unit map (`net_sold_units_by_unit`); `legacyKey` the old
+ * pieces-only field, read only when talking to a server too old to send the map. Never a sum
+ * across units -- 2.5 kg + 2.5 m + 40.5 g once printed as "45 dona".
+ */
+export function kpiQuantity(kpis, byUnitKey, legacyKey, unit = 'piece') {
+  const byUnit = kpis?.[byUnitKey];
+  if (byUnit && typeof byUnit === 'object') return tenth(byUnit[unit]);
+  return unit === 'piece' ? tenth(kpis?.[legacyKey]) : 0;
+}
+
+/** Units today's cards hold, so the selector also shows on a day only kg was sold. */
+export function unitsInKpis(kpis) {
+  const seen = new Set();
+  ['sold_units_by_unit', 'returns_by_unit'].forEach((key) => {
+    Object.keys(kpis?.[key] || {}).forEach((u) => seen.add(u));
+  });
+  return [...seen];
+}
+
 export function factsInUnit(facts, unit = 'piece') {
   return (facts || []).map((f) => (
     (f.unit || 'piece') === unit ? f : { ...f, units: 0 }

@@ -9,7 +9,7 @@ import {
   previewStockImport,
 } from '../utils/stockImportApi';
 import { newIdempotencyKey } from '../utils/gatewayPayHelpers';
-import { formatByUnit } from '../utils/quantity';
+import { formatByUnit, formatQuantityTotals } from '../utils/quantity';
 
 /**
  * The verdicts that spend money. **Both** of them: a row creating a product buys stock too.
@@ -284,7 +284,9 @@ export default function StockImportModal({ open, onClose, api, t, lang, onImport
             {Object.keys(summary.quantities_by_unit || {}).some((u) => u !== 'piece') ? (
               <Chip color="#2b6cb0" label={formatByUnit(summary.quantities_by_unit)} />
             ) : (
-              <Chip color="#2b6cb0" label={t('importExcel.countUnits', { count: summary.total_units })} />
+              <Chip color="#2b6cb0" label={t('importExcel.countUnits', {
+                count: formatQuantityTotals(summary.quantities_by_unit || { piece: summary.total_units || 0 }),
+              })} />
             )}
             {summary.to_create_products ? (
               <Chip color="#2b6cb0"
@@ -366,7 +368,7 @@ export default function StockImportModal({ open, onClose, api, t, lang, onImport
           <div style={{ color: '#2f855a', fontSize: '0.9em' }}>
             {t('importExcel.done', {
               bought: result.bought,
-              units: result.units,
+              units: formatByUnit(result.quantities_by_unit || { piece: result.units || 0 }),
               usd: result.spent.usd,
               uzs: result.spent.uzs,
             })}

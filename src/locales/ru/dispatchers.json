@@ -113,7 +113,7 @@
     "ofWhichHisOwn": "из них {{amount}} — его собственная сдача",
     "owedChange": "Мы должны — сдача",
     "owedFee": "Мы должны — оплата доставки",
-    "itemsWithCost": "{{count}} шт. · {{amount}}",
+    "itemsWithCost": "{{count}} поз. · {{amount}}",
     "showRows": "Показать {{count}}",
     "hideRows": "Скрыть",
     "saleRef": "Продажа №{{id}}"

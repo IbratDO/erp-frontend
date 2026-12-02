@@ -4,6 +4,7 @@ import {
   allowsDecimal,
   formatByUnit,
   formatQuantity,
+  lineTotal,
   parseQuantity,
   sumByUnit,
   UNIT_PIECE,
@@ -1129,7 +1130,9 @@ const Sales = () => {
     setBatchLines(next);
 
     if (result.kind === 'at-stock-cap') {
-      announceScan('warn', t('batch.scanAtStockCap', { count: result.stock }));
+      announceScan('warn', t('batch.scanAtStockCap', {
+        count: formatQuantity(result.stock, result.unit || UNIT_PIECE),
+      }));
     } else if (result.kind === 'incremented') {
       announceScan('incremented', t('batch.scanIncremented', { name: result.label }));
     } else {
@@ -2290,7 +2293,7 @@ const Sales = () => {
     const sale = sales.find(s => s.id === saleId);
     if (sale) {
       // Calculate total including package cost
-      const itemTotal = parseFloat(sale.selling_price) * sale.quantity;
+      const itemTotal = lineTotal(sale.quantity, sale.selling_price, sale.sale_currency);
       const packageCost = sale.package_cost || 0;
       const totalAmount = itemTotal + parseFloat(packageCost);
       const depositAmount = sale.deposit_amount || 0;

@@ -19,6 +19,7 @@ import {
   formatQuantity,
   formatQuantityTotals,
   lineTotal,
+  normalizeUnit,
   quantityStep,
   unitShort,
 } from '../utils/quantity';
@@ -594,7 +595,7 @@ export default function Pos() {
                             <span className="pos__chip" key={s}>{s}</span>
                           ))}
                           <span className="pos__line-stock">
-                            {tr('pos.inStock', { qty: inStock })}
+                            {tr('pos.inStock', { qty: formatQuantity(inStock, normalizeUnit(line.unit)) })}
                           </span>
                         </div>
                       </div>
