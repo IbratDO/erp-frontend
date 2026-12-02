@@ -8,6 +8,7 @@ import {
   parseQuantity,
   sumByUnit,
   UNIT_PIECE,
+  unitShort,
 } from '../utils/quantity';
 import BusyForm, { SubmitButton } from '../components/BusyForm';
 import ActionButton from '../components/ActionButton';
@@ -3957,16 +3958,26 @@ const Sales = () => {
                             />
                           </td>
                           <td className="batch-sale-lines__td--num">
-                            {line.layer ? stock : <span className="batch-sale-lines__empty" aria-hidden>—</span>}
+                            {line.layer
+                              ? (allowsDecimal(line.unit) ? formatQuantity(stock, line.unit) : stock)
+                              : <span className="batch-sale-lines__empty" aria-hidden>—</span>}
                           </td>
                           <td className="batch-sale-lines__td--num">
+                            {/*
+                              Text, not `type="number"` with `min="1"`: the browser enforced a whole
+                              step and refused 1.5 m before the form saw it (UAT 2026-12-02, P1 #1).
+                              `parseQuantity` checks it instead, per the line's unit: whole for
+                              pieces, one decimal place for kg/g/m, and "1,5" reads as 1.5.
+                            */}
                             <input
                               className="batch-sale-lines__control"
-                              type="number"
-                              min="1"
+                              type="text"
+                              inputMode={allowsDecimal(line.unit) ? 'decimal' : 'numeric'}
+                              autoComplete="off"
                               value={line.quantity ?? ''}
                               onChange={(e) => updateBatchLine(line.key, 'quantity', e.target.value)}
-                              title={t('batch.qty')}
+                              title={allowsDecimal(line.unit)
+                                ? `${t('batch.qty')} (${unitShort(line.unit)})` : t('batch.qty')}
                               aria-label={t('batch.qty')}
                             />
                           </td>
